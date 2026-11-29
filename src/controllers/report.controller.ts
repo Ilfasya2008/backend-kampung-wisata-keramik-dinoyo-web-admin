@@ -1,10 +1,8 @@
 import type { Request, Response } from "express";
-import { laporanSeed } from "../data/laporan.data";
 import { currentUser } from "../middleware/authMiddleware";
 import { dashboardService } from "../services/dashboard.service";
+import { type PeriodeLaporan, laporanService } from "../services/laporan.service";
 import { HttpError } from "../utils/httpError";
-
-type BagianLaporan = keyof typeof laporanSeed;
 
 export const reportController = {
   async dashboard(req: Request, res: Response) {
@@ -12,20 +10,23 @@ export const reportController = {
   },
 
   /**
-   * Segmen opsional: `/laporan` → seluruh laporan, `/laporan/tren` → satu bagian saja.
-   * Bila segmen tidak dikirim, `req.params.bagian` bernilai undefined.
+   * Segmen opsional: `/laporan` → seluruh laporan, `/laporan/:bagian` → satu bagian saja.
+   * Mendukung `?periode=7|30|90` (default 30).
    */
-  laporan(req: Request<{ bagian?: string }>, res: Response) {
+  async laporan(req: Request<{ bagian?: string }>, res: Response) {
+    const rawPeriode = Number(req.query.periode);
+    const periode: PeriodeLaporan = rawPeriode === 7 || rawPeriode === 30 || rawPeriode === 90 ? rawPeriode : 30;
+    const data = await laporanService.ringkasan(periode);
     const { bagian } = req.params;
     if (!bagian) {
-      res.success(laporanSeed);
+      res.success(data);
       return;
     }
-    if (!Object.hasOwn(laporanSeed, bagian)) {
+    if (!Object.hasOwn(data, bagian)) {
       throw new HttpError(404, `Bagian laporan "${bagian}" tidak ada`, {
-        details: { tersedia: Object.keys(laporanSeed) },
+        details: { tersedia: Object.keys(data) },
       });
     }
-    res.success(laporanSeed[bagian as BagianLaporan], { meta: { bagian } });
+    res.success(data[bagian as keyof typeof data], { meta: { bagian } });
   },
 };

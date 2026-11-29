@@ -15,6 +15,7 @@ router.use(authenticate, requireRole("admin"));
 router.param("id", idParam);
 
 router.get("/", can("akun:read"), cacheControl(30), validate({ query: akunQuerySchema }), akunController.list);
+router.get("/:id/foto-ktp", can("akun:read"), akunController.fotoKtp);
 router.patch("/:id/status", can("akun:update"), validate({ body: akunStatusSchema }), akunController.updateStatus);
 
 export default router;

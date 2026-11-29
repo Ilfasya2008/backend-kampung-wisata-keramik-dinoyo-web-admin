@@ -43,7 +43,7 @@ async function main() {
       });
 
       await tx.toko.createMany({
-        data: tokoSeed.map(({ kategori: _kategori, diperbarui, ...t }) => ({ ...t, diperbarui: new Date(diperbarui) })),
+        data: tokoSeed.map(({ kategori: _kategori, galeri: _galeri, diperbarui, ...t }) => ({ ...t, diperbarui: new Date(diperbarui) })),
       });
       await tx.tokoKategori.createMany({
         data: tokoSeed.flatMap((t) => t.kategori.map((kategori, urutan) => ({ tokoId: t.id, kategori, urutan }))),

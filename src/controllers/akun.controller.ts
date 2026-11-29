@@ -1,12 +1,31 @@
+import { Readable } from "node:stream";
 import type { Request, Response } from "express";
+import { storage } from "../lib/storage";
 import { currentUser } from "../middleware/authMiddleware";
 import { type AkunFilter, akunService, type TokoOtomatis } from "../services/akun.service";
 import type { StatusAkun } from "../types";
 
 export const akunController = {
   async list(req: Request, res: Response) {
-    const [data, ringkasan] = await Promise.all([akunService.findAll(req.validated.query as AkunFilter), akunService.ringkasan()]);
-    res.success(data, { meta: { total: data.length, ringkasan } });
+    const [data, ringkasan, riwayat] = await Promise.all([
+      akunService.findAll(req.validated.query as AkunFilter),
+      akunService.ringkasan(),
+      akunService.riwayat(),
+    ]);
+    res.success(data, { meta: { total: data.length, ringkasan, riwayat } });
+  },
+
+  async fotoKtp(req: Request<{ id: string }>, res: Response) {
+    const pathname = await akunService.findFotoKtp(Number(req.params.id));
+    if (!pathname) return res.sendStatus(404);
+    const result = await storage.readPrivate(pathname);
+    if (!result?.stream) return res.sendStatus(404);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Type", result.blob.contentType ?? "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return new Promise<void>((resolve, reject) => {
+      Readable.fromWeb(result.stream as ReadableStream<Uint8Array>).pipe(res).on("finish", resolve).on("error", reject);
+    });
   },
 
   async updateStatus(req: Request, res: Response) {

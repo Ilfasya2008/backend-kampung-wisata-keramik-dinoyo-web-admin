@@ -66,14 +66,15 @@ export const produkRepository = {
 
   async ringkasan(db: Db, user: AdminUser) {
     const where = scoped(user);
-    const [totalKoleksi, perToko, stokTersedia, preOrder, habis] = await Promise.all([
+    const [totalKoleksi, perToko, stokTersedia, preOrder, habis, aktifPublik] = await Promise.all([
       db.produk.count({ where }),
       db.produk.groupBy({ by: ["tokoId"], where }),
       db.produk.count({ where: { ...where, status: "tersedia" } }),
       db.produk.count({ where: { ...where, status: "preorder" } }),
       db.produk.count({ where: { ...where, status: "habis" } }),
+      db.produk.count({ where: { ...where, aktifPublik: true } }),
     ]);
-    return { totalKoleksi, pengrajin: perToko.length, stokTersedia, preOrder, habis, suhuBakar: "1.240°C" };
+    return { totalKoleksi, pengrajin: perToko.length, stokTersedia, preOrder, habis, aktifPublik };
   },
 
   async findById(db: Db, user: AdminUser, id: number): Promise<Produk | undefined> {
@@ -129,7 +130,10 @@ export const produkRepository = {
   },
 
   async lockById(tx: Prisma.TransactionClient, user: AdminUser, id: number) {
-    const produk = await tx.produk.findFirst({ where: { id, ...scoped(user) }, select: { id: true, nama: true, tokoId: true, foto: true } });
+    const produk = await tx.produk.findFirst({
+      where: { id, ...scoped(user) },
+      select: { id: true, nama: true, tokoId: true, foto: true, status: true, stokLabel: true },
+    });
     if (!produk || !(await lockRow(tx, "produk", produk.id))) return undefined;
     return produk;
   },

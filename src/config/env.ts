@@ -24,13 +24,21 @@ function trustProxy(value = "loopback"): boolean | number | string {
   return /^\d+$/.test(value) ? Number(value) : value;
 }
 
+const clientOrigins = (isProduction ? required("CLIENT_ORIGIN") : (process.env.CLIENT_ORIGIN ?? "http://localhost:3000"))
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+const publicAssetUrl =
+  process.env.PUBLIC_ASSET_URL?.trim().replace(/\/$/, "") ||
+  clientOrigins.find((origin) => !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin)) ||
+  (clientOrigins[0] ?? "");
+
 export const env = {
   port: Number(process.env.PORT ?? 4000),
   // Bisa lebih dari satu origin, pisahkan dengan koma. Di production WAJIB diisi eksplisit.
-  clientOrigins: (isProduction ? required("CLIENT_ORIGIN") : (process.env.CLIENT_ORIGIN ?? "http://localhost:3000"))
-    .split(",")
-    .map((origin) => origin.trim().replace(/\/$/, ""))
-    .filter(Boolean),
+  clientOrigins,
+  publicAssetUrl,
   isProduction,
   isTest: process.env.NODE_ENV === "test",
   trustProxy: trustProxy(process.env.TRUST_PROXY?.trim() || undefined),

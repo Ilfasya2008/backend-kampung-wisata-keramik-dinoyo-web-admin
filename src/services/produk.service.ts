@@ -124,31 +124,40 @@ export const produkService = {
 
   /** Unggah foto produk ke Vercel Blob (alur sama dengan foto sampul toko). */
   async update(user: AdminUser, id: number, input: Partial<ProdukInput>): Promise<Produk> {
-  await this.findById(user, id);
-  if (input.kategori && !(await produkRepository.kategoriExists(prisma, input.kategori))) {
-    throw new HttpError(422, "Kategori produk tidak dikenal", { details: [{ field: "kategori", message: "Pilih kategori dari daftar" }] });
-  }
-  await produkRepository.update(prisma, id, {
-    ...(input.nama ? { nama: input.nama } : {}),
-    ...(input.teknik ? { teknik: input.teknik } : {}),
-    ...(input.bahan ? { bahan: input.bahan } : {}),
-    ...(input.kategori ? { kategori: input.kategori } : {}),
-    ...(input.harga !== undefined ? { harga: input.harga } : {}),
-    ...(input.catatanHarga !== undefined ? { catatanHarga: input.catatanHarga } : {}),
-    ...(input.status ? { status: input.status } : {}),
-    ...(input.stok !== undefined ? { stok: input.stok } : {}),
-    ...(input.lokasiStok ? { lokasiStok: input.lokasiStok } : {}),
-    ...(input.badge !== undefined ? { badge: input.badge || null } : {}),
-    ...(input.status || input.stok !== undefined ? { stokLabel: labelStok(input.status ?? "tersedia", input.stok ?? 0) } : {})
-  });
-  await auditRepository.insert(prisma, {
-    userId: user.id,
-    aksi: "produk:update",
-    target: String(id),
-    detail: input.nama || ("Produk #" + id),
-  });
-  return this.findById(user, id);
-},
+    await withTransaction(async (tx) => {
+      const current = await produkRepository.lockById(tx, user, id);
+      if (!current) throw notFound();
+      if (input.kategori && !(await produkRepository.kategoriExists(tx, input.kategori))) {
+        throw new HttpError(422, "Kategori produk tidak dikenal", { details: [{ field: "kategori", message: "Pilih kategori dari daftar" }] });
+      }
+      let nextStokLabel: string | undefined;
+      if (input.status !== undefined || input.stok !== undefined) {
+        const nextStatus = input.status ?? current.status;
+        const existingStok = Number(current.stokLabel.match(/\d+/)?.[0] ?? 0);
+        const nextStok = input.stok ?? existingStok;
+        nextStokLabel = labelStok(nextStatus, nextStok);
+      }
+      await produkRepository.update(tx, id, {
+        ...(input.nama !== undefined ? { nama: input.nama } : {}),
+        ...(input.teknik !== undefined ? { teknik: input.teknik } : {}),
+        ...(input.bahan !== undefined ? { bahan: input.bahan } : {}),
+        ...(input.kategori !== undefined ? { kategori: input.kategori } : {}),
+        ...(input.harga !== undefined ? { harga: input.harga } : {}),
+        ...(input.catatanHarga !== undefined ? { catatanHarga: input.catatanHarga } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.lokasiStok !== undefined ? { lokasiStok: input.lokasiStok } : {}),
+        ...(input.badge !== undefined ? { badge: input.badge || null } : {}),
+        ...(nextStokLabel !== undefined ? { stokLabel: nextStokLabel } : {}),
+      });
+      await auditRepository.insert(tx, {
+        userId: user.id,
+        aksi: "produk:update",
+        target: String(id),
+        detail: (input.nama ?? current.nama).slice(0, 255),
+      });
+    });
+    return this.findById(user, id);
+  },
 async updateFoto(user: AdminUser, id: number, file: UploadedFile): Promise<Produk> {
     // Cek kepemilikan sebelum menyentuh storage: produk toko lain → 404, tanpa biaya unggah.
     await this.findById(user, id);

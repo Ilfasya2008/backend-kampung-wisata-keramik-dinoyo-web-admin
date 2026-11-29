@@ -6,6 +6,7 @@ import { auditRepository } from "../repositories/audit.repository";
 import { tokoRepository } from "../repositories/toko.repository";
 import { userRepository } from "../repositories/user.repository";
 import type { Akun, AdminUser, StatusAkun } from "../types";
+import { toAktivitas } from "../utils/aktivitas";
 import { HttpError } from "../utils/httpError";
 import { slugify } from "../utils/slugify";
 import { DEFAULT_TOKO } from "./toko.service";
@@ -46,10 +47,13 @@ async function hubungkanToko(tx: Prisma.TransactionClient, admin: AdminUser, aku
   const ada = await tokoRepository.findKepemilikan(tx, slug);
   let hasil: TokoOtomatis;
   if (!ada) {
+    const akunMedia = await tx.akun.findUnique({ where: { id: akun.id }, select: { fotoKtp: true } });
     const tokoId = await tokoRepository.insert(tx, slug, {
       ...DEFAULT_TOKO,
       nama,
       pemilik: akun.nama,
+      nik: akun.nik,
+      fotoKtp: akunMedia?.fotoKtp ?? null,
       whatsapp: akun.whatsapp,
       lokasiGang: akun.lokasi.slice(0, 60),
       alamat: akun.lokasi,
@@ -72,12 +76,34 @@ async function hubungkanToko(tx: Prisma.TransactionClient, admin: AdminUser, aku
 }
 
 export const akunService = {
+  findFotoKtp(id: number): Promise<string | null> {
+    return akunRepository.findFotoKtp(prisma, id);
+  },
+
   findAll(filter: AkunFilter = {}): Promise<Akun[]> {
     return akunRepository.findMany(prisma, filter);
   },
 
   ringkasan() {
     return akunRepository.ringkasan(prisma, awalHariIni());
+  },
+
+  async riwayat() {
+    const rows = await auditRepository.recentAll(prisma, {
+      aksiIn: [
+        "akun:daftar",
+        "akun:status",
+        "auth:login",
+        "auth:logout",
+        "auth:password",
+        "pengajuan:verifikasi",
+        "pengajuan:tolak",
+        "pengajuan:koreksi",
+        "pengajuan:ktp-diganti",
+      ],
+      limit: 10,
+    });
+    return rows.map(toAktivitas);
   },
 
   /**

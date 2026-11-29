@@ -8,7 +8,7 @@ import { cacheControl } from "../middleware/cacheControl";
 import { imageUpload } from "../middleware/upload";
 import { validate } from "../middleware/validate";
 import { tokoQuerySchema, tokoSchema } from "../validators";
-import { slugParam } from "./params";
+import { idParam, slugParam } from "./params";
 import { requireRole } from "../middleware/requireRole";
 
 /** Modul rute toko → di-mount di /api/toko. */
@@ -18,6 +18,7 @@ const router = Router();
 router.use(authenticate);
 // Validasi parameter :slug terpusat untuk semua rute di bawah.
 router.param("slug", slugParam);
+router.param("gambarId", idParam);
 
 router.get("/:slug/foto-ktp", requireRole("admin"), can("toko:read"), tokoController.fotoKtp);
 
@@ -44,5 +45,7 @@ router.get("/:slug/produk", can("toko:read"), can("produk:read"), cacheControl(3
 const uploadPipeline = [can("toko:update"), uploadLimiter, ...imageUpload({ maxBytes: env.blob.maxFotoBytes })];
 router.put("/:slug/foto", ...uploadPipeline, tokoController.uploadMedia("foto"));
 router.put("/:slug/stempel", ...uploadPipeline, tokoController.uploadMedia("stempel"));
+router.post("/:slug/galeri", ...uploadPipeline, tokoController.addGaleri);
+router.delete("/:slug/galeri/:gambarId", can("toko:update"), tokoController.removeGaleri);
 
 export default router;

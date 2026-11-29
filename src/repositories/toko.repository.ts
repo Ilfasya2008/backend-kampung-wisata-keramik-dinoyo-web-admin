@@ -3,14 +3,20 @@ import type { Prisma } from "../generated/prisma/client";
 import { type Db, likeSafe, lockRow } from "../lib/prisma";
 import type { AdminUser, Toko, TokoInput } from "../types";
 
-const TOKO_INCLUDE = { kategori: { select: { kategori: true }, orderBy: { urutan: "asc" } } } satisfies Prisma.TokoInclude;
+const TOKO_INCLUDE = {
+  kategori: { select: { kategori: true }, orderBy: { urutan: "asc" } },
+  gambar: { where: { jenis: "toko_galeri" }, select: { id: true, url: true }, orderBy: { id: "asc" } },
+  _count: { select: { produk: true } },
+} satisfies Prisma.TokoInclude;
 type TokoRow = Prisma.TokoGetPayload<{ include: typeof TOKO_INCLUDE }>;
 
-/** Transformasi field: relasi kategori → array teks, badge/stempel NULL → tidak ada, DATETIME → ISO. */
-function toToko({ kategori, badge, stempel, fotoKtp, diperbarui, ...row }: TokoRow): Toko {
+/** Transformasi field: relasi kategori → array teks, badge/stempel NULL → tidak ada, DATETIME → ISO, jumlahProduk live dari _count.produk. */
+function toToko({ kategori, gambar = [], _count, badge, stempel, fotoKtp, diperbarui, ...row }: TokoRow): Toko {
   return {
     ...row,
+    jumlahProduk: _count?.produk ?? row.jumlahProduk ?? 0,
     kategori: kategori.map((item) => item.kategori),
+    galeri: gambar.map((item) => ({ id: item.id, url: item.url })),
     ...(badge ? { badge } : {}),
     ...(stempel ? { stempel } : {}),
     ...(fotoKtp ? { hasFotoKtp: true } : {}),
@@ -57,7 +63,7 @@ export const tokoRepository = {
 
   /** Cari toko dalam cakupan pengguna, lalu kunci barisnya agar tidak diubah transaksi lain sampai COMMIT. */
   async lockBySlug(tx: Prisma.TransactionClient, user: AdminUser, slug: string) {
-    const toko = await tx.toko.findFirst({ where: { slug, ...tokoScope(user) }, select: { id: true, nama: true, foto: true, stempel: true } });
+    const toko = await tx.toko.findFirst({ where: { slug, ...tokoScope(user) }, select: { id: true, nama: true, foto: true, stempel: true, status: true } });
     if (!toko || !(await lockRow(tx, "toko", toko.id))) return undefined;
     return toko;
   },
@@ -68,15 +74,18 @@ export const tokoRepository = {
   },
 
   async ringkasan(db: Db, user: AdminUser) {
-    // GROUP BY status → satu query menghasilkan jumlah per status sekaligus total produk.
-    const groups = await db.toko.groupBy({ by: ["status"], where: tokoScope(user), _count: { _all: true }, _sum: { jumlahProduk: true } });
+    const scope = tokoScope(user);
+    const [groups, katalogAktif] = await Promise.all([
+      db.toko.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
+      db.produk.count({ where: { toko: scope } }),
+    ]);
     const jumlah = (status: Toko["status"]) => groups.find((group) => group.status === status)?._count._all ?? 0;
     return {
       total: groups.reduce((sum, group) => sum + group._count._all, 0),
       terverifikasi: jumlah("terverifikasi"),
       menunggu: jumlah("menunggu"),
       nonaktif: jumlah("nonaktif"),
-      katalogAktif: groups.reduce((sum, group) => sum + (group._sum.jumlahProduk ?? 0), 0),
+      katalogAktif,
     };
   },
 

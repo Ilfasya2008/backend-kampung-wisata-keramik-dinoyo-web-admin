@@ -45,6 +45,35 @@ export const auditRepository = {
     }));
   },
 
+  /**
+   * Aktivitas operasional terbaru lintas pengguna (untuk Dashboard Admin & Kelola Akun).
+   * Secara default mengecualikan `whatsapp:klik` yang bising agar linimasa fokus pada perubahan data.
+   */
+  async recentAll(db: Db, options: { aksiIn?: readonly string[]; aksiPrefix?: string; limit?: number } = {}) {
+    const { aksiIn, aksiPrefix, limit = 8 } = options;
+    const where = aksiIn
+      ? { aksi: { in: [...aksiIn] } }
+      : aksiPrefix
+        ? { aksi: { startsWith: aksiPrefix } }
+        : { aksi: { not: "whatsapp:klik" } };
+    const rows = await db.auditLog.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+      select: { id: true, aksi: true, target: true, detail: true, createdAt: true, user: { select: { nama: true } } },
+    });
+    return rows
+      .filter((row) => typeof row.aksi === "string" && row.aksi.length > 0)
+      .map((row) => ({
+        id: String(row.id),
+        aksi: row.aksi,
+        target: row.target ?? "",
+        detail: row.detail ?? "",
+        createdAt: row.createdAt,
+        oleh: row.user?.nama ?? "Sistem",
+      }));
+  },
+
   /** Waktu terakhir pengguna melakukan aksi tertentu (mis. ganti kata sandi), atau null. */
   async lastByUser(db: Db, userId: number, aksi: string) {
     const row = await db.auditLog.findFirst({ where: { userId, aksi }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { createdAt: true } });

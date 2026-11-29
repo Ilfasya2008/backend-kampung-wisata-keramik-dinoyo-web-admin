@@ -26,10 +26,10 @@ router
 router.get("/harga-pasar", can("produk:create"), cacheControl(300), produkController.hargaPasar);
 
 router.delete("/:id", can("produk:delete"), produkController.remove);
-router.patch("/:id", can("produk:create"), validate({ body: produkUpdateSchema }), produkController.update);
-router.patch("/:id/public", can("produk:create"), validate({ body: produkPublicSchema }), produkController.setPublic);
+router.patch("/:id", can("produk:update"), validate({ body: produkUpdateSchema }), produkController.update);
+router.patch("/:id/public", can("produk:update"), validate({ body: produkPublicSchema }), produkController.setPublic);
 
 /** Foto produk → Vercel Blob. Body = isi berkas mentah (image/jpeg | png | webp), sama seperti foto toko. */
-router.put("/:id/foto", can("produk:create"), uploadLimiter, ...imageUpload({ maxBytes: env.blob.maxFotoBytes }), produkController.uploadFoto);
+router.put("/:id/foto", can("produk:update"), uploadLimiter, ...imageUpload({ maxBytes: env.blob.maxFotoBytes }), produkController.uploadFoto);
 
 export default router;

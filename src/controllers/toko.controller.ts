@@ -67,6 +67,16 @@ export const tokoController = {
     };
   },
 
+  async addGaleri(req: Request<{ slug: string }>, res: Response) {
+    const toko = await tokoService.addGaleri(currentUser(req), req.params.slug, req.file!);
+    res.success(toko, { status: 201, message: "Foto galeri berhasil ditambahkan" });
+  },
+
+  async removeGaleri(req: Request<{ slug: string; gambarId: string }>, res: Response) {
+    const toko = await tokoService.removeGaleri(currentUser(req), req.params.slug, Number(req.params.gambarId));
+    res.success(toko, { message: "Foto galeri berhasil dihapus" });
+  },
+
   async remove(req: Request<{ slug: string }>, res: Response) {
     await tokoService.remove(currentUser(req), req.params.slug);
     res.success(null, { message: "Toko berhasil dihapus" });

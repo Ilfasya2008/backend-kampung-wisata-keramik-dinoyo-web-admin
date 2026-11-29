@@ -109,12 +109,12 @@ export const produkSchema: Schema = {
   badge: { type: "string", label: "Label", max: 40, default: "" },
 };
 
-/** Ganti kata sandi: sandi baru mengikuti aturan pendaftaran dan harus berbeda dari yang lama. */
+/** Pembaruan parsial produk (PATCH /produk/:id); semua kolom opsional. */
 export const produkUpdateSchema: Schema = {
-  nama: { type: "string", label: "Nama produk", min: 3, max: 120, pattern: NAMA_PRODUK, patternMessage: "Nama produk hanya boleh berisi huruf, spasi, dan tanda baca sederhana (. , - & ( ) / ') â tanpa angka" },
+  nama: { type: "string", label: "Nama produk", min: 3, max: 120, pattern: NAMA_PRODUK, patternMessage: "Nama produk hanya boleh berisi huruf, spasi, dan tanda baca sederhana (. , - & ( ) / ') — tanpa angka" },
   kategori: { type: "string", label: "Kategori", max: 60 },
   teknik: { type: "string", label: "Teknik pembuatan", enum: TEKNIK_PEMBUATAN },
-  bahan: { type: "string", label: "Bahan", min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Bahan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhane" },
+  bahan: { type: "string", label: "Bahan", min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Bahan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana" },
   harga: { type: "number", label: "Harga", integer: true, min: 1000, max: 100_000_000 },
   catatanHarga: { type: "string", label: "Catatan harga", max: 80 },
   status: { type: "string", label: "Status stok", enum: ["tersedia", "habis", "preorder"] },
@@ -123,6 +123,7 @@ export const produkUpdateSchema: Schema = {
   badge: { type: "string", label: "Label", max: 40 },
 };
 
+/** Ganti kata sandi: sandi baru mengikuti aturan pendaftaran dan harus berbeda dari yang lama. */
 export const passwordSchema: Schema = {
   passwordLama: { type: "string", label: "Kata sandi saat ini", required: true, max: 200 },
   passwordBaru: {
@@ -150,4 +151,9 @@ export const profilSchema: Schema = {
     pattern: NAMA_ORANG,
     patternMessage: "Nama tampilan hanya boleh berisi huruf, spasi, titik, atau tanda petik",
   },
+};
+
+export const whatsappAnalyticsSchema: Schema = {
+  tokoSlug: { type: "string", label: "Slug toko", required: true, min: 1, max: 80, pattern: /^[a-z0-9-]+$/, patternMessage: "Slug toko tidak valid" },
+  sumber: { type: "string", label: "Sumber", max: 255, default: "direktori" },
 };

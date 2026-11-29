@@ -9,7 +9,8 @@ const METHODS_WITH_BODY = new Set(["POST", "PUT", "PATCH"]);
  */
 const UPLOAD_ROUTES = [
   /^\/api\/auth\/register\/ktp\/?$/,
-  /^\/api\/toko\/[^/]+\/(?:foto|stempel)\/?$/,
+  /^\/api\/pengajuan\/[^/]+\/foto-ktp\/?$/,
+  /^\/api\/toko\/[^/]+\/(?:foto|stempel|galeri)\/?$/,
   /^\/api\/produk\/\d+\/foto\/?$/,
 ];
 

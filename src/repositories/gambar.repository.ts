@@ -27,6 +27,23 @@ export const gambarRepository = {
     await db.gambar.deleteMany({ where: { url } });
   },
 
+  async countGaleriByToko(db: Db, tokoId: number): Promise<number> {
+    return db.gambar.count({ where: { tokoId, jenis: "toko_galeri" } });
+  },
+
+  async findGaleriById(db: Db, id: number, tokoId: number): Promise<{ id: number; url: string } | null> {
+    return db.gambar.findFirst({ where: { id, tokoId, jenis: "toko_galeri" }, select: { id: true, url: true } });
+  },
+
+  async findGaleriUrlsByToko(db: Db, tokoId: number): Promise<string[]> {
+    const rows = await db.gambar.findMany({ where: { tokoId, jenis: "toko_galeri" }, select: { url: true } });
+    return rows.map((row) => row.url);
+  },
+
+  async removeById(db: Db, id: number): Promise<void> {
+    await db.gambar.delete({ where: { id } });
+  },
+
   async findAll(db: Db): Promise<Gambar[]> {
     const rows = await db.gambar.findMany({ select: GAMBAR_SELECT, orderBy: { dibuat: "desc" }, take: 500 });
     return rows.map((row) => ({ ...row, dibuat: row.dibuat.toISOString() }));

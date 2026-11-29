@@ -45,7 +45,8 @@ export function permissionsOf(role: Role): Permission[] {
   return [...ROLE_PERMISSIONS[role]];
 }
 
-export function hasPermission(user: Pick<AdminUser, "role">, permission: Permission): boolean {
+export function hasPermission(user: Pick<AdminUser, "role"> & Partial<Pick<AdminUser, "izin">>, permission: Permission): boolean {
+  if (Array.isArray(user.izin)) return user.izin.includes(permission);
   return ROLE_PERMISSIONS[user.role].includes(permission);
 }
 

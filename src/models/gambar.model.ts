@@ -8,7 +8,7 @@
  * Ketiganya ditulis dalam satu alur: unggah ke Blob → transaksi DB (kolom + baris gambar + audit)
  * → bila transaksi gagal, berkas Blob baru dihapus lagi (kompensasi).
  */
-export type JenisGambar = "toko_foto" | "toko_stempel" | "produk_foto";
+export type JenisGambar = "toko_foto" | "toko_stempel" | "toko_galeri" | "produk_foto";
 
 export interface Gambar {
   id: number;

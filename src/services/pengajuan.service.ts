@@ -87,6 +87,7 @@ export const pengajuanService = {
       const row = await tx.pengajuan.findUnique({ where: { id: existing.id }, select: { fotoKtp: true, koreksiAlasan: true, status: true } });
       if (!row || row.status !== "menunggu" || row.koreksiAlasan === null) throw new HttpError(404, "Pengajuan koreksi tidak ditemukan");
       await tx.pengajuan.update({ where: { id: existing.id }, data: { fotoKtp, koreksiAlasan: null, diajukanPada: new Date(), status: "menunggu" } });
+      await tx.akun.update({ where: { id: linkedUser.akunId }, data: { fotoKtp } });
       await auditRepository.insert(tx, { userId: user.id, aksi: "pengajuan:ktp-diganti", target: slug });
       return row.fotoKtp;
     });
@@ -132,7 +133,15 @@ export const pengajuanService = {
           });
           let newTokoId: number;
           if (existing) {
-            await tx.toko.update({ where: { id: existing.id }, data: { status: "terverifikasi", aktifPublik: true } });
+            await tx.toko.update({
+              where: { id: existing.id },
+              data: {
+                status: "terverifikasi",
+                aktifPublik: true,
+                ...(row.fotoKtp ? { fotoKtp: row.fotoKtp } : {}),
+                ...(data.nik ? { nik: data.nik } : {}),
+              },
+            });
             newTokoId = existing.id;
           } else {
             newTokoId = await tokoRepository.insert(tx, slug, tokoDariPengajuan(data, row.fotoKtp));
@@ -156,10 +165,22 @@ export const pengajuanService = {
         }
         await pengajuanRepository.remove(tx, id);
         await auditRepository.insert(tx, { userId: user.id, aksi: `pengajuan:${keputusan}`, target: data.nama });
-        return { ...data, keputusan };
+
+        let orphanFotoKtp: string | null = null;
+        if (keputusan === "tolak" && row.fotoKtp) {
+          const tokoRef = await tx.toko.count({ where: { fotoKtp: row.fotoKtp } });
+          if (tokoRef === 0) {
+            await tx.akun.updateMany({ where: { fotoKtp: row.fotoKtp, status: "menunggu" }, data: { fotoKtp: null, status: "ditangguhkan" } });
+          }
+          const akunRef = await tx.akun.count({ where: { fotoKtp: row.fotoKtp } });
+          if (tokoRef === 0 && akunRef === 0) orphanFotoKtp = row.fotoKtp;
+        }
+        return { ...data, keputusan, orphanFotoKtp };
       });
       if ("kedaluwarsa" in hasil) throw pengajuanKedaluwarsa();
-      return hasil;
+      const { orphanFotoKtp, ...publicResult } = hasil;
+      if (orphanFotoKtp) await storage.removePrivate(orphanFotoKtp);
+      return publicResult;
     } catch (error) {
       if (isDuplicateEntry(error)) throw new HttpError(409, "Toko dengan nama ini sudah ada di direktori. Pengajuan tidak diproses.");
       throw error;

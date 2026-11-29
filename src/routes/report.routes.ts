@@ -12,8 +12,8 @@ dashboardRouter.get("/", cacheControl(30), reportController.dashboard);
 /**
  * Modul rute laporan → di-mount di /api/laporan.
  * `{/:bagian}` adalah segmen opsional (sintaks Express 5):
- *   GET /api/laporan        → seluruh laporan
- *   GET /api/laporan/tren   → hanya bagian "tren"
+ *   GET /api/laporan               → seluruh laporan (?periode=7|30|90)
+ *   GET /api/laporan/trenWhatsapp  → hanya bagian "trenWhatsapp"
  */
 export const laporanRouter = Router();
 laporanRouter.use(authenticate, requireRole("admin"), can("laporan:read"));

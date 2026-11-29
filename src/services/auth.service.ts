@@ -16,15 +16,19 @@ import { slugify } from "../utils/slugify";
 /** Hash palsu agar verifikasi tetap berjalan walau user tidak ada (waktu respons seragam). */
 const DUMMY_HASH = hashPasswordSync("dummy-password-tidak-dipakai");
 
-/** Pengrajin hanya boleh masuk bila akunnya berstatus aktif. */
+/** Pengrajin hanya boleh masuk bila akunnya berstatus aktif, atau sedang menunggu koreksi KTP. */
 function assertAccountActive(user: UserCredential) {
   if (user.akunId === null) return;
   if (user.akunStatus === "ditangguhkan") throw new HttpError(403, "Akun Anda ditangguhkan. Hubungi admin paguyuban.");
-  if (user.akunStatus !== "aktif") throw new HttpError(403, "Akun Anda belum diaktifkan oleh admin paguyuban.");
+  if (user.akunStatus !== "aktif") {
+    if (user.akunStatus === "menunggu" && user.hasPendingKtpCorrection) return;
+    throw new HttpError(403, "Akun Anda belum diaktifkan oleh admin paguyuban.");
+  }
 }
 
 /** Transformasi field: hanya kolom yang aman yang dipetakan — hash kata sandi tidak pernah ikut. */
 function toPublicUser(user: SessionUser): AuthenticatedUser {
+  const izin = user.akunStatus === "menunggu" && user.hasPendingKtpCorrection ? (["beranda:read"] as const) : permissionsOf(user.role);
   return {
     id: user.id,
     nama: user.nama,
@@ -32,7 +36,7 @@ function toPublicUser(user: SessionUser): AuthenticatedUser {
     email: user.email,
     peran: ROLE_LABEL[user.role],
     role: user.role,
-    izin: permissionsOf(user.role),
+    izin: [...izin],
     tokoSlugs: user.tokoSlugs,
     akunId: user.akunId,
   };
@@ -176,10 +180,14 @@ export const authService = {
     }
   },
 
-  /** Cari pengguna dari token sesi; null bila token tidak dikenal/kedaluwarsa. */
+  /** Cari pengguna dari token sesi; null bila token tidak dikenal/kedaluwarsa atau akun tidak aktif. */
   async resolveSession(token: string): Promise<AuthenticatedUser | null> {
     const user = await userRepository.findBySessionHash(hashToken(token), new Date());
-    return user ? toPublicUser(user) : null;
+    if (!user) return null;
+    if (user.akunId !== null && user.akunStatus && user.akunStatus !== "aktif" && !(user.akunStatus === "menunggu" && user.hasPendingKtpCorrection)) {
+      return null;
+    }
+    return toPublicUser(user);
   },
 
   async publicUser(token: string): Promise<AdminUser | null> {

@@ -37,6 +37,8 @@ export const MEDIA_TOKO = {
 } as const;
 export type MediaToko = keyof typeof MEDIA_TOKO;
 
+export const MAX_GALERI_TOKO = 10;
+
 const notFound = (slug: string) => new HttpError(404, `Toko dengan slug "${slug}" tidak ditemukan`);
 
 /**
@@ -67,9 +69,14 @@ export const tokoService = {
   /** Transaksi: INSERT toko + INSERT kategori + INSERT audit — berhasil semua atau batal semua. */
   async create(user: AdminUser, input: TokoInput): Promise<Toko> {
     const slug = slugify(input.nama);
+    const effectiveStatus = input.status ?? "menunggu";
+    const normalized: TokoInput =
+      effectiveStatus !== "terverifikasi"
+        ? { ...input, status: effectiveStatus, aktifPublik: false, akreditasi: false }
+        : input;
     try {
       await withTransaction(async (tx) => {
-        await tokoRepository.insert(tx, slug, input);
+        await tokoRepository.insert(tx, slug, normalized);
         await auditRepository.insert(tx, { userId: user.id, aksi: "toko:create", target: slug });
       });
     } catch (error) {
@@ -84,8 +91,18 @@ export const tokoService = {
     await withTransaction(async (tx) => {
       const toko = await tokoRepository.lockBySlug(tx, user, slug);
       if (!toko) throw notFound(slug);
-      await tokoRepository.update(tx, toko.id, input);
-      await auditRepository.insert(tx, { userId: user.id, aksi: "toko:update", target: slug, detail: Object.keys(input).join(",") });
+      const effectiveStatus = input.status ?? toko.status;
+      let patch: Partial<TokoInput> = input;
+      if (effectiveStatus !== "terverifikasi") {
+        if (input.aktifPublik === true) {
+          throw new HttpError(422, "Toko harus berstatus terverifikasi sebelum ditampilkan di direktori publik");
+        }
+        if (toko.status === "terverifikasi" || input.status !== undefined || input.akreditasi !== undefined) {
+          patch = { ...input, aktifPublik: false, akreditasi: false };
+        }
+      }
+      await tokoRepository.update(tx, toko.id, patch);
+      await auditRepository.insert(tx, { userId: user.id, aksi: "toko:update", target: slug, detail: Object.keys(patch).join(",") });
     });
     return this.findBySlug(user, slug);
   },
@@ -137,15 +154,73 @@ export const tokoService = {
     return this.findBySlug(user, slug);
   },
 
+  async addGaleri(user: AdminUser, slug: string, file: UploadedFile): Promise<Toko> {
+    const existing = await this.findBySlug(user, slug);
+    if (existing.galeri.length >= MAX_GALERI_TOKO) {
+      throw new HttpError(422, "Maksimal 10 foto galeri per toko.");
+    }
+
+    const uploaded = await storage.upload(`toko/${slug.slice(0, 60)}/galeri.${IMAGE_EXTENSION[file.contentType]}`, file.buffer, file.contentType);
+    try {
+      await withTransaction(async (tx) => {
+        const toko = await tokoRepository.lockBySlug(tx, user, slug);
+        if (!toko) throw notFound(slug);
+        if ((await gambarRepository.countGaleriByToko(tx, toko.id)) >= MAX_GALERI_TOKO) {
+          throw new HttpError(422, "Maksimal 10 foto galeri per toko.");
+        }
+        await gambarRepository.insert(tx, {
+          url: uploaded.url,
+          pathname: uploaded.pathname,
+          contentType: file.contentType,
+          ukuran: file.size,
+          jenis: "toko_galeri",
+          tokoId: toko.id,
+          diunggahOleh: user.id,
+        });
+        await auditRepository.insert(tx, {
+          userId: user.id,
+          aksi: "toko:galeri_add",
+          target: slug,
+          detail: `${uploaded.pathname} (${file.contentType}, ${file.size} B)`.slice(0, 255),
+        });
+      });
+    } catch (error) {
+      await storage.remove(uploaded.url);
+      throw error;
+    }
+
+    return this.findBySlug(user, slug);
+  },
+
+  async removeGaleri(user: AdminUser, slug: string, gambarId: number): Promise<Toko> {
+    const deletedUrl = await withTransaction(async (tx) => {
+      const toko = await tokoRepository.lockBySlug(tx, user, slug);
+      if (!toko) throw notFound(slug);
+      const item = await gambarRepository.findGaleriById(tx, gambarId, toko.id);
+      if (!item) throw new HttpError(404, "Foto galeri tidak ditemukan");
+      await gambarRepository.removeById(tx, item.id);
+      await auditRepository.insert(tx, {
+        userId: user.id,
+        aksi: "toko:galeri_delete",
+        target: slug,
+        detail: `Foto galeri #${item.id}`,
+      });
+      return item.url;
+    });
+    await storage.remove(deletedUrl);
+    return this.findBySlug(user, slug);
+  },
+
   async remove(user: AdminUser, slug: string): Promise<void> {
     const media = await withTransaction(async (tx) => {
       const toko = await tokoRepository.lockBySlug(tx, user, slug);
       if (!toko) throw notFound(slug);
+      const galeriUrls = await gambarRepository.findGaleriUrlsByToko(tx, toko.id);
       await tokoRepository.remove(tx, toko.id);
       await auditRepository.insert(tx, { userId: user.id, aksi: "toko:delete", target: slug, detail: toko.nama });
-      return [toko.foto, toko.stempel];
+      return [toko.foto, toko.stempel, ...galeriUrls];
     });
-    // Foto & stempel di Vercel Blob ikut dibersihkan setelah data toko benar-benar terhapus.
+    // Foto, stempel & galeri di Vercel Blob ikut dibersihkan setelah data toko benar-benar terhapus.
     await Promise.all(media.map((url) => storage.remove(url)));
   },
 };

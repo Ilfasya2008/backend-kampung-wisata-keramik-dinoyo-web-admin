@@ -24,9 +24,9 @@ export const produkController = {
 
   /** `req.params.id` sudah berupa angka positif — dijamin oleh `router.param("id")`. */
   async update(req: Request, res: Response) {
-  const produk = await produkService.update(currentUser(req), Number(req.params.id), req.validated.body as unknown as Partial<ProdukInput>);
-  res.success(produk, { message: "Produk berhasil diperbarwi" });
-},
+    const produk = await produkService.update(currentUser(req), Number(req.params.id), req.validated.body as unknown as Partial<ProdukInput>);
+    res.success(produk, { message: "Produk berhasil diperbarui" });
+  },
 async uploadFoto(req: Request, res: Response) {
     const produk = await produkService.updateFoto(currentUser(req), Number(req.params.id), req.file!);
     res.success(produk, { message: "Foto produk berhasil diunggah" });

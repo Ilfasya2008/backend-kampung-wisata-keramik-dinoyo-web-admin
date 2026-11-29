@@ -6,6 +6,11 @@
 export type StatusToko = "terverifikasi" | "menunggu" | "nonaktif";
 export type BadgeToko = "baru" | "unggulan" | "maestro";
 
+export interface TokoGaleriItem {
+  id: number;
+  url: string;
+}
+
 export interface Toko {
   id: number;
   slug: string;
@@ -34,10 +39,11 @@ export interface Toko {
   foto: string;
   /** URL Vercel Blob stempel otentikasi; tidak ada bila belum diunggah. */
   stempel?: string;
+  galeri: TokoGaleriItem[];
   aktifPublik: boolean;
   akreditasi: boolean;
   diperbarui: string;
 }
 
 /** Data yang boleh dikirim klien saat membuat/memperbarui toko (id, slug, waktu dibuat server). */
-export type TokoInput = Omit<Toko, "id" | "slug" | "diperbarui" | "hasFotoKtp"> & { fotoKtp?: string | null };
+export type TokoInput = Omit<Toko, "id" | "slug" | "diperbarui" | "hasFotoKtp" | "galeri"> & { fotoKtp?: string | null };

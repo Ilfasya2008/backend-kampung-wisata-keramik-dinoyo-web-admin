@@ -13,7 +13,7 @@ async function main() {
     async (tx) => {
       const adaToko = new Set((await tx.toko.findMany({ select: { slug: true } })).map((t) => t.slug));
       const tokoBaru = semuaToko.filter((t) => !adaToko.has(t.slug));
-      for (const { id: _id, kategori, diperbarui, ...toko } of tokoBaru) {
+      for (const { id: _id, kategori, galeri: _galeri, diperbarui, ...toko } of tokoBaru) {
         const dibuat = await tx.toko.create({ data: { ...toko, diperbarui: new Date(diperbarui) }, select: { id: true } });
         if (kategori.length > 0) {
           await tx.tokoKategori.createMany({ data: kategori.map((nama, urutan) => ({ tokoId: dibuat.id, kategori: nama, urutan })) });

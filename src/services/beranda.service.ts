@@ -27,7 +27,6 @@ function kelengkapan(toko: Toko) {
   const edit = `/toko/${toko.slug}`;
   const item = [
     { label: "Foto sampul toko", ok: toko.foto !== FOTO_BAWAAN, href: edit, saran: "Unggah foto sampul workshop/galeri" },
-    { label: "Stempel otentikasi kriya", ok: Boolean(toko.stempel), href: edit, saran: "Unggah stempel monogram toko" },
     { label: "Deskripsi toko (min. 50 karakter)", ok: toko.deskripsi.trim().length >= 50, href: edit, saran: "Ceritakan sejarah & keahlian studio" },
     { label: "Alamat lengkap", ok: toko.alamat.trim() !== "", href: edit, saran: "Lengkapi alamat agar mudah ditemukan" },
     { label: "Kategori spesialisasi", ok: toko.kategori.length > 0, href: edit, saran: "Pilih kategori spesialisasi" },
@@ -68,12 +67,17 @@ function statistikHarga(produk: Produk[]) {
 }
 
 /** Agenda paguyuban (konten tetap dari sekretariat — belum ada tabel agenda). */
-const AGENDA = [
-  { tanggal: "2026-11-22", judul: "Kurasi Akreditasi Kuartal IV", lokasi: "Balai Paguyuban Dinoyo", jenis: "kurasi" },
-  { tanggal: "2026-11-29", judul: "Pelatihan Foto Produk dengan Ponsel", lokasi: "Galeri Sentra Gang IX", jenis: "pelatihan" },
-  { tanggal: "2026-12-06", judul: "Festival Keramik Dinoyo 2026", lokasi: "Jl. MT Haryono, Malang", jenis: "festival" },
-  { tanggal: "2026-12-13", judul: "Rapat Evaluasi Retribusi & Kas", lokasi: "Sekretariat Paguyuban", jenis: "rapat" },
+export const AGENDA_PAGUYUBAN = [
+  { tanggal: "2026-11-22", judul: "Kurasi Akreditasi Kuartal IV", lokasi: "Balai Paguyuban Dinoyo", jenis: "kurasi" as const },
+  { tanggal: "2026-11-29", judul: "Pelatihan Foto Produk dengan Ponsel", lokasi: "Galeri Sentra Gang IX", jenis: "pelatihan" as const },
+  { tanggal: "2026-12-06", judul: "Festival Keramik Dinoyo 2026", lokasi: "Jl. MT Haryono, Malang", jenis: "festival" as const },
+  { tanggal: "2026-12-13", judul: "Rapat Evaluasi Retribusi & Kas", lokasi: "Sekretariat Paguyuban", jenis: "rapat" as const },
 ];
+
+export function filterAgendaMendatang<T extends { tanggal: string }>(items: readonly T[], now: Date = new Date()): T[] {
+  const hariIniWib = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(now);
+  return items.filter((item) => item.tanggal >= hariIniWib);
+}
 
 /** Dashboard Toko — ringkasan khusus toko milik pengguna (seluruh query dibatasi ABAC `tokoScope`). */
 export const berandaService = {
@@ -153,7 +157,7 @@ export const berandaService = {
       perluPerhatian: produk.filter((item) => item.status !== "tersedia").slice(0, 5),
       langkahBerikutnya: langkah.slice(0, 5),
       aktivitas: aktivitas.map(toAktivitas),
-      agenda: AGENDA,
+      agenda: filterAgendaMendatang(AGENDA_PAGUYUBAN, now),
       performa: {
         sumber: "pelacakan" as const,
         tujuhHari,

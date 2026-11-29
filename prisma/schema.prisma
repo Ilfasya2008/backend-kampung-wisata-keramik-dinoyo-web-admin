@@ -241,6 +241,7 @@ enum StatusPengajuan {
 enum JenisGambar {
   toko_foto
   toko_stempel
+  toko_galeri
   produk_foto
 }
 

@@ -9,6 +9,8 @@ export interface Akun {
   umur?: number | null;
   inisial: string;
   nik: string;
+  /** Admin DTO hint only; never include private storage pathname. */
+  hasFotoKtp?: boolean;
   email: string;
   toko: string;
   lokasi: string;

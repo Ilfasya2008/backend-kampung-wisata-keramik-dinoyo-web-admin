@@ -165,6 +165,7 @@ export function tokoTambahan(idAwal: number, jumlahProdukPerSlug: Map<string, nu
     status: t.status,
     badge: t.badge,
     foto: FOTO_TOKO[index % FOTO_TOKO.length],
+    galeri: [],
     aktifPublik: t.status === "terverifikasi",
     akreditasi: t.akreditasi,
     diperbarui: new Date(Date.UTC(2026, 9, 1 + index, 3)).toISOString(),

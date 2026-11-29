@@ -104,7 +104,7 @@ describe("tokoService.updateMedia: simpan ke storage → catat referensi", () =>
   function arrange({ gagalSimpan = false } = {}) {
     mock.method(tokoService, "findBySlug", async () => ({ slug: "toko-uji", foto: URL_LAMA }) as Toko);
     prisma.$transaction = (async (work: (tx: unknown) => unknown) => work({})) as typeof prisma.$transaction;
-    mock.method(tokoRepository, "lockBySlug", async () => ({ id: 7, nama: "Toko Uji", foto: URL_LAMA, stempel: null }));
+    mock.method(tokoRepository, "lockBySlug", async () => ({ id: 7, nama: "Toko Uji", foto: URL_LAMA, stempel: null, status: "terverifikasi" as const }));
     const update = mock.method(tokoRepository, "update", async () => {
       if (gagalSimpan) throw new Error("koneksi database putus");
     });

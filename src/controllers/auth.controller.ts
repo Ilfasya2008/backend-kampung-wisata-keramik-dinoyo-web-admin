@@ -6,6 +6,7 @@ import { currentUser } from "../middleware/authMiddleware";
 import { authService, type RegisterInput } from "../services/auth.service";
 import { IMAGE_EXTENSION } from "../lib/fileType";
 import { storage } from "../lib/storage";
+import { logger } from "../logger";
 import { profilService } from "../services/profil.service";
 
 /**
@@ -23,6 +24,23 @@ const cookieOptions = (maxAgeMs?: number): CookieOptions => ({
   path: "/api",
   ...(maxAgeMs ? { maxAge: maxAgeMs } : {}),
 });
+
+async function cleanupExpiredKtpTokens() {
+  try {
+    const expired = await prisma.ktpUploadToken.findMany({
+      where: { expiresAt: { lt: new Date() } },
+      select: { tokenHash: true, pathname: true },
+      take: 20,
+    });
+    if (expired.length === 0) return;
+    await prisma.ktpUploadToken.deleteMany({
+      where: { tokenHash: { in: expired.map((r) => r.tokenHash) } },
+    });
+    await Promise.allSettled(expired.map((r) => storage.removePrivate(r.pathname)));
+  } catch (error) {
+    logger.warn({ err: error }, "Gagal membersihkan token unggahan KTP kedaluwarsa");
+  }
+}
 
 export const authController = {
   async login(req: Request, res: Response) {
@@ -47,6 +65,7 @@ export const authController = {
     try {
       const token = randomBytes(32).toString("base64url");
       await prisma.ktpUploadToken.create({ data: { tokenHash: createHash("sha256").update(token).digest("hex"), pathname: uploaded.pathname, expiresAt: new Date(Date.now() + 30 * 60_000) } });
+      void cleanupExpiredKtpTokens();
       res.success({ token }, { message: "Foto KTP berhasil diunggah" });
     } catch (error) {
       await storage.removePrivate(uploaded.pathname);

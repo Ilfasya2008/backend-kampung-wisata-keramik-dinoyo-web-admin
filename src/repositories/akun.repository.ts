@@ -15,7 +15,12 @@ const PERAN_FROM_DB: Record<PeranDb, PeranAkun> = {
 export const peranToDb = (peran: PeranAkun) => PERAN_TO_DB[peran];
 export const peranFromDb = (peran: PeranDb) => PERAN_FROM_DB[peran];
 
-const toAkun = ({ peran, tone, ...row }: AkunRow): Akun => ({ ...row, peran: PERAN_FROM_DB[peran], tone: tone as Akun["tone"] });
+const toAkun = ({ peran, tone, fotoKtp, ...row }: AkunRow): Akun => ({
+  ...row,
+  peran: PERAN_FROM_DB[peran],
+  tone: tone as Akun["tone"],
+  ...(fotoKtp ? { hasFotoKtp: true } : {}),
+});
 
 export interface AkunFilter {
   q?: string;
@@ -24,6 +29,11 @@ export interface AkunFilter {
 }
 
 export const akunRepository = {
+  async findFotoKtp(db: Db, id: number): Promise<string | null> {
+    const akun = await db.akun.findUnique({ where: { id }, select: { fotoKtp: true } });
+    return akun?.fotoKtp ?? null;
+  },
+
   async findMany(db: Db, filter: AkunFilter = {}): Promise<Akun[]> {
     const q = filter.q && likeSafe(filter.q);
     const where: Prisma.AkunWhereInput = {

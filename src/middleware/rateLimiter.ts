@@ -90,6 +90,27 @@ export function rateLimit({ windowMs, max, key, count = "all", resetOnSuccess = 
 const MINUTE = 60 * 1000;
 const clientIp = (req: Request) => req.ip ?? "unknown";
 
+function hasAuthCredential(req: Request): boolean {
+  const authHeader = req.get("authorization")?.trim();
+  if (authHeader) return true;
+  const sessionCookieNames = new Set(["dinoyo_session", "kd_session", env.sessionCookie]);
+  const parsedCookies = req.cookies as Record<string, string> | undefined;
+  if (parsedCookies && Array.from(sessionCookieNames).some((name) => Boolean(parsedCookies[name]))) return true;
+  const rawCookie = req.headers.cookie;
+  if (!rawCookie) return false;
+  return rawCookie.split(";").some((entry) => {
+    const eq = entry.indexOf("=");
+    if (eq <= 0) return false;
+    const name = entry.slice(0, eq).trim();
+    const value = entry.slice(eq + 1).trim();
+    return sessionCookieNames.has(name) && value.length > 0;
+  });
+}
+
+function isPublicApiPath(path: string): boolean {
+  return /^(\/api)?\/(public|analytics)(\/|$)/.test(path);
+}
+
 /**
  * Batas umum seluruh /api per IP (default 300 request / 15 menit, atur lewat RATE_LIMIT_*).
  * Lapisan kasar penahan flood; endpoint sensitif punya limiter sendiri yang jauh lebih ketat.
@@ -102,8 +123,22 @@ const generalLimiter = rateLimit({
   message: (menit) => `Terlalu banyak permintaan dari jaringan ini. Coba lagi dalam ${menit} menit.`,
 });
 
+/**
+ * Batas pembacaan data (GET/HEAD) terautentikasi yang lebih longgar (min. 1.200 req / jendela)
+ * agar SSR Next.js & navigasi panel tidak tercekik batas IP ketat milik endpoint publik/mutasi.
+ */
+export const authenticatedReadLimiter = rateLimit({
+  windowMs: env.rateLimit.windowMinutes * MINUTE,
+  max: Math.max(env.rateLimit.max * 4, 1200),
+  key: (req) => `${clientIp(req)}|${hasAuthCredential(req) ? "auth" : "anon"}`,
+  message: (menit) => `Terlalu banyak permintaan dari jaringan ini. Coba lagi dalam ${menit} menit.`,
+});
+
 export function apiLimiter(req: Request, res: Response, next: NextFunction) {
   if (req.path === "/api/health") return next();
+  if ((req.method === "GET" || req.method === "HEAD") && !isPublicApiPath(req.path) && hasAuthCredential(req)) {
+    return authenticatedReadLimiter(req, res, next);
+  }
   return generalLimiter(req, res, next);
 }
 
@@ -170,6 +205,13 @@ export const registerLimiter = rateLimit({
 export const aiCuratorLimiter = rateLimit({
   windowMs: 1 * MINUTE,
   max: 15,
-  key: (req) => `ai_curator:${req.ip ?? ""}`,
-  message: "Terlalu banyak permintaan konsultasi AI. Tunggu 1 menit.",
+  key: (req) => `ai_curator:${clientIp(req)}`,
+  message: (menit) => `Terlalu banyak permintaan konsultasi AI. Tunggu ${menit} menit.`,
+});
+
+export const analyticsLimiter = rateLimit({
+  windowMs: 15 * MINUTE,
+  max: 60,
+  key: clientIp,
+  message: (menit) => `Terlalu banyak permintaan analitik. Coba lagi dalam ${menit} menit.`,
 });

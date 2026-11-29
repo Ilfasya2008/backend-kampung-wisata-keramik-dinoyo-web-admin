@@ -1,181 +1,162 @@
 import { prisma } from "../lib/prisma";
 import { produkRepository } from "../repositories/produk.repository";
 import { tokoRepository } from "../repositories/toko.repository";
-import type { AdminUser } from "../types";
-import { acak, antara, HARI, kunjunganHarian, persenDariBobot } from "./simulasi";
-
-/**
- * Laporan kunjungan per toko untuk pengrajin.
- *
- * Belum ada tabel pelacakan kunjungan/klik, sehingga angka kunjungan masih DATA SIMULASI
- * (lihat services/simulasi.ts) — stabil setiap muat ulang dan hanya mencakup toko milik
- * pengguna. Respons menyertakan `sumber: "simulasi"` agar UI menandainya dengan jelas.
- * Daftar toko, produk, dan harganya adalah data asli dari database.
- */
+import type { AdminUser, StatusToko } from "../types";
 
 export type PeriodeLaporan = 7 | 30 | 90;
 export const PERIODE_LAPORAN: readonly PeriodeLaporan[] = [7, 30, 90];
 
-const LABEL_PERIODE: Record<PeriodeLaporan, string> = { 7: "7 hari terakhir", 30: "30 hari terakhir", 90: "90 hari terakhir" };
+const formatTanggal = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", ...options }).format(date);
 
-/** Pembagian sumbu waktu grafik tren per periode. */
-const BUCKET: Record<PeriodeLaporan, { label: string[]; hari: number }> = {
-  7: { label: [...HARI], hari: 1 },
-  30: { label: ["Mg 1", "Mg 2", "Mg 3", "Mg 4", "Mg 5"], hari: 6 },
-  90: { label: ["Mg 1–2", "Mg 3–4", "Mg 5–6", "Mg 7–8", "Mg 9–10", "Mg 11–13"], hari: 15 },
-};
+const wibDateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" });
 
-const PEMESAN = [
-  { nama: "SDN Dinoyo 2 Malang", peserta: 32, jenis: "Sekolah", paket: "Edukasi Sekolah (Bisque)", tarif: 30000 },
-  { nama: "Keluarga Bapak Hendra", peserta: 5, jenis: "Keluarga", paket: "Ceramic Painting", tarif: 45000 },
-  { nama: "Komunitas Kriya Batu", peserta: 12, jenis: "Komunitas", paket: "Teknik Putar (Wheel)", tarif: 85000 },
-  { nama: "Mahasiswa DKV Universitas Negeri Malang", peserta: 20, jenis: "Kampus", paket: "Glasir & Pembakaran", tarif: 60000 },
-  { nama: "Rombongan Wisata Jakarta", peserta: 8, jenis: "Wisatawan", paket: "Ceramic Painting", tarif: 45000 },
-  { nama: "TK Alam Ar-Rohmah", peserta: 25, jenis: "Sekolah", paket: "Mewarnai Celengan", tarif: 25000 },
-];
-
-const ULASAN = [
-  { nama: "Rina A.", asal: "Surabaya", teks: "Pengrajinnya ramah, anak-anak senang belajar memutar tanah liat. Hasil karyanya bisa dibawa pulang!" },
-  { nama: "Dimas P.", asal: "Malang", teks: "Pilihan vas dan cangkirnya rapi, harga masuk akal untuk kualitas glasirnya." },
-  { nama: "Mrs. Helen", asal: "Australia", teks: "Lovely studio, authentic process. The owner explained every step of firing." },
-  { nama: "Yusuf H.", asal: "Jakarta", teks: "Pesan suvenir pernikahan 200 pcs, selesai tepat waktu dan dikemas aman." },
-];
+export interface LaporanTokoData {
+  sumber: "pelacakan";
+  periode: PeriodeLaporan;
+  periodeLabel: string;
+  diperbaruiPada: string;
+  ringkasan: {
+    toko: { total: number; terverifikasi: number; aktifPublik: number };
+    produk: { total: number; tersedia: number; preorder: number; habis: number; rataHarga: number };
+    klikWhatsapp: { nilai: number; periodeSebelumnya: number; pertumbuhan: number | null; rataHarian: number };
+  };
+  tren: { label: string; tanggal: string; klikWhatsapp: number }[];
+  perToko: {
+    slug: string;
+    nama: string;
+    lokasiGang: string;
+    status: StatusToko;
+    aktifPublik: boolean;
+    jumlahProduk: number;
+    klikWhatsapp: number;
+  }[];
+  sebaranKategori: { nama: string; jumlahProduk: number; persen: number }[];
+}
 
 export const laporanTokoService = {
-  async laporan(user: AdminUser, periode: PeriodeLaporan = 30) {
-    const [toko, produk] = await Promise.all([tokoRepository.findMany(prisma, user), produkRepository.findMany(prisma, user)]);
-    const bucket = BUCKET[periode];
-    const faktor = periode / 30;
+  async laporan(user: AdminUser, rawPeriode: PeriodeLaporan = 30): Promise<LaporanTokoData> {
+    const periode: PeriodeLaporan = rawPeriode === 7 || rawPeriode === 30 || rawPeriode === 90 ? rawPeriode : 30;
+    const now = new Date();
+    const todayWibStart = new Date(`${wibDateFormat.format(now)}T00:00:00+07:00`);
+    const currentWindowStart = new Date(todayWibStart.getTime() - (periode - 1) * 86_400_000);
+    const previousWindowStart = new Date(currentWindowStart.getTime() - periode * 86_400_000);
 
-    const perToko = toko.map((item) => {
-      const rand = acak(item.id * 7919 + periode);
-      const kunjungan = Math.round(kunjunganHarian(item) * periode * (0.9 + rand() * 0.2));
-      const klikWhatsapp = Math.round(kunjungan * (0.18 + rand() * 0.12));
+    const [toko, produk] = await Promise.all([
+      tokoRepository.findMany(prisma, user),
+      produkRepository.findMany(prisma, user),
+    ]);
+
+    const slugs = toko.map((item) => item.slug);
+    const whatsappClicks =
+      slugs.length > 0
+        ? await prisma.auditLog.findMany({
+            where: { aksi: "whatsapp:klik", target: { in: slugs }, createdAt: { gte: previousWindowStart } },
+            select: { target: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          })
+        : [];
+
+    const currentClicks = whatsappClicks.filter((click) => click.createdAt >= currentWindowStart);
+    const previousClicksCount = whatsappClicks.filter(
+      (click) => click.createdAt >= previousWindowStart && click.createdAt < currentWindowStart,
+    ).length;
+
+    const clicksByWibDay = new Map<string, number>();
+    const clicksBySlug = new Map<string, number>();
+    for (const click of currentClicks) {
+      const dayKey = wibDateFormat.format(click.createdAt);
+      clicksByWibDay.set(dayKey, (clicksByWibDay.get(dayKey) ?? 0) + 1);
+      if (click.target) clicksBySlug.set(click.target, (clicksBySlug.get(click.target) ?? 0) + 1);
+    }
+
+    const bucketCount = periode === 7 ? 7 : 6;
+    const bucketDays = periode / bucketCount;
+    const tren = Array.from({ length: bucketCount }, (_, index) => {
+      const startDate = new Date(currentWindowStart.getTime() + index * bucketDays * 86_400_000);
+      if (bucketDays === 1) {
+        const tanggal = wibDateFormat.format(startDate);
+        return {
+          label: `${formatTanggal(startDate, { weekday: "short" })}, ${formatTanggal(startDate, { day: "numeric", month: "short" })}`,
+          tanggal,
+          klikWhatsapp: clicksByWibDay.get(tanggal) ?? 0,
+        };
+      }
+      const endDate = new Date(startDate.getTime() + (bucketDays - 1) * 86_400_000);
+      let klikWhatsapp = 0;
+      for (let d = 0; d < bucketDays; d++) {
+        const dayKey = wibDateFormat.format(new Date(startDate.getTime() + d * 86_400_000));
+        klikWhatsapp += clicksByWibDay.get(dayKey) ?? 0;
+      }
       return {
-        slug: item.slug,
-        nama: item.nama,
-        lokasiGang: item.lokasiGang,
-        kunjungan,
+        label: `${formatTanggal(startDate, { day: "numeric", month: "short" })}–${formatTanggal(endDate, { day: "numeric", month: "short" })}`,
+        tanggal: `${wibDateFormat.format(startDate)}..${wibDateFormat.format(endDate)}`,
         klikWhatsapp,
-        reservasi: Math.max(1, Math.round(antara(rand, 2, 9) * faktor)),
-        pertumbuhan: Math.round((rand() * 30 - 6) * 10) / 10,
       };
     });
 
-    const total = (key: "kunjungan" | "klikWhatsapp" | "reservasi") => perToko.reduce((sum, item) => sum + item[key], 0);
-    const totalKunjungan = total("kunjungan");
-    const totalKlik = total("klikWhatsapp");
-    const totalReservasi = total("reservasi");
-    const seed = toko.reduce((sum, item) => sum + item.id, 1) * 104729 + periode;
-    const rand = acak(seed);
+    const produkBySlug = new Map<string, number>();
+    const kategoriMap = new Map<string, number>();
+    let totalHarga = 0;
+    for (const item of produk) {
+      produkBySlug.set(item.tokoSlug, (produkBySlug.get(item.tokoSlug) ?? 0) + 1);
+      const kat = item.kategori.trim() || "Lainnya";
+      kategoriMap.set(kat, (kategoriMap.get(kat) ?? 0) + 1);
+      totalHarga += item.harga;
+    }
 
-    // Tren: bagi total kunjungan ke tiap bucket dengan bobot acak + lonjakan akhir pekan.
-    const bobotTren = bucket.label.map((_, index) => (periode === 7 && index >= 5 ? 1.6 : 1) * (0.75 + rand() * 0.5));
-    const sumBobot = bobotTren.reduce((sum, value) => sum + value, 0);
-    const rasioKlik = totalKunjungan ? totalKlik / totalKunjungan : 0;
-    const tren = bucket.label.map((label, index) => {
-      const kunjungan = Math.round((totalKunjungan * bobotTren[index]) / sumBobot);
-      return { label, kunjungan, klikWhatsapp: Math.round(kunjungan * rasioKlik * (0.9 + rand() * 0.2)) };
+    const perToko = toko.map((item) => {
+      const rawGang = item.lokasiGang.trim();
+      return {
+        slug: item.slug,
+        nama: item.nama,
+        lokasiGang: rawGang && rawGang !== "-" ? rawGang : "Lokasi belum diisi",
+        status: item.status,
+        aktifPublik: item.aktifPublik,
+        jumlahProduk: produkBySlug.get(item.slug) ?? 0,
+        klikWhatsapp: clicksBySlug.get(item.slug) ?? 0,
+      };
     });
 
-    // Peta jam ramai (hari × slot jam) dalam skala 0–100.
-    const SLOT = ["08–10", "10–12", "12–14", "14–16", "16–18"];
-    const bobotSlot = [0.55, 1, 0.8, 0.9, 0.5];
-    const bobotHari = [0.55, 0.5, 0.6, 0.62, 0.7, 1, 0.95];
-    const jamRamai = {
-      slot: SLOT,
-      baris: HARI.map((hari, h) => ({
-        hari,
-        nilai: SLOT.map((_, s) => Math.min(100, Math.round(bobotHari[h] * bobotSlot[s] * (78 + rand() * 30)))),
-      })),
-    };
-
-    const produkPopuler = produk
-      .map((item) => {
-        const r = acak(item.id * 15485863 + periode);
-        const dilihat = Math.round(antara(r, 40, 420) * faktor);
-        const tanyaWhatsapp = Math.round(dilihat * (0.08 + r() * 0.1));
-        return { id: item.id, nama: item.nama, foto: item.foto, kategori: item.kategori, harga: item.harga, dilihat, tanyaWhatsapp };
-      })
-      .sort((a, b) => b.dilihat - a.dilihat)
-      .slice(0, 5);
-
-    const totalDilihat = produkPopuler.reduce((sum, item) => sum + item.dilihat, 0);
-    const transaksi = Math.round(totalKlik * (0.32 + rand() * 0.1));
-    const rataHarga = produk.length ? produk.reduce((sum, item) => sum + item.harga, 0) / produk.length : 0;
-
-    const randReservasi = acak(user.id * 31337 + periode);
-    const reservasi = toko.length
-      ? PEMESAN.map((pemesan, index) => {
-          const tokoTujuan = toko[index % toko.length];
-          const hariKe = antara(randReservasi, 1, 28);
-          return {
-            id: `#RS-${String(tokoTujuan.id).padStart(2, "0")}${String(index + 1).padStart(2, "0")}`,
-            pemesan: pemesan.nama,
-            detail: `${pemesan.peserta} peserta • ${pemesan.jenis}`,
-            paket: pemesan.paket,
-            toko: tokoTujuan.nama,
-            tanggal: `${hariKe} ${index < 3 ? "Nov" : "Des"} 2026`,
-            jam: ["09:00", "10:30", "13:00", "14:30"][index % 4] + " WIB",
-            nilai: pemesan.peserta * pemesan.tarif,
-            status: index < 2 ? "selesai" : index === PEMESAN.length - 1 ? "menunggu" : "terjadwal",
-          };
-        })
-      : [];
-
-    const randUlasan = acak(seed * 3);
-    const ulasan = toko.length ? ULASAN.map((item, index) => ({ ...item, rating: index === 1 ? 4 : 5, tanggal: `${antara(randUlasan, 1, 28)} Nov 2026` })) : [];
-    const konversi = totalKunjungan ? Math.round((totalKlik / totalKunjungan) * 1000) / 10 : 0;
-    const pertumbuhan = perToko.length ? Math.round((perToko.reduce((sum, item) => sum + item.pertumbuhan, 0) / perToko.length) * 10) / 10 : 0;
+    const sebaranKategori = Array.from(kategoriMap.entries())
+      .map(([nama, jumlahProduk]) => ({
+        nama,
+        jumlahProduk,
+        persen: produk.length > 0 ? Math.round((jumlahProduk / produk.length) * 100) : 0,
+      }))
+      .sort((a, b) => b.jumlahProduk - a.jumlahProduk || a.nama.localeCompare(b.nama));
 
     return {
-      sumber: "simulasi" as const,
+      sumber: "pelacakan" as const,
       periode,
-      periodeLabel: LABEL_PERIODE[periode],
+      periodeLabel: `${periode} hari terakhir`,
+      diperbaruiPada: `${formatTanggal(now, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })} WIB`,
       ringkasan: {
-        kunjungan: { nilai: totalKunjungan, pertumbuhan, rataHarian: Math.round(totalKunjungan / periode) },
-        klikWhatsapp: { nilai: totalKlik, konversi },
-        reservasi: { nilai: totalReservasi, peserta: reservasi.reduce((sum, item) => sum + Number(item.detail.split(" ")[0]), 0) },
-        produkDilihat: { nilai: totalDilihat },
-        transaksi: { nilai: transaksi, estimasiOmzet: Math.round(transaksi * rataHarga * 1.4) },
-        rating: { nilai: toko.length ? 4.8 : 0, ulasan: toko.length ? Math.round(antara(rand, 14, 40) * faktor) + 6 : 0 },
+        toko: {
+          total: toko.length,
+          terverifikasi: toko.filter((t) => t.status === "terverifikasi").length,
+          aktifPublik: toko.filter((t) => t.aktifPublik).length,
+        },
+        produk: {
+          total: produk.length,
+          tersedia: produk.filter((p) => p.status === "tersedia").length,
+          preorder: produk.filter((p) => p.status === "preorder").length,
+          habis: produk.filter((p) => p.status === "habis").length,
+          rataHarga: produk.length > 0 ? Math.round(totalHarga / produk.length) : 0,
+        },
+        klikWhatsapp: {
+          nilai: currentClicks.length,
+          periodeSebelumnya: previousClicksCount,
+          pertumbuhan:
+            previousClicksCount > 0
+              ? Math.round(((currentClicks.length - previousClicksCount) / previousClicksCount) * 1000) / 10
+              : null,
+          rataHarian: Math.round((currentClicks.length / periode) * 10) / 10,
+        },
       },
       tren,
-      jamRamai,
-      corong: [
-        { tahap: "Melihat profil toko", nilai: Math.round(totalKunjungan * 3.1) },
-        { tahap: "Membuka detail produk", nilai: Math.round(totalKunjungan * 1.4) },
-        { tahap: "Datang / berkunjung", nilai: totalKunjungan },
-        { tahap: "Klik WhatsApp", nilai: totalKlik },
-        { tahap: "Transaksi / reservasi", nilai: transaksi + totalReservasi },
-      ],
-      sumberPengunjung: persenDariBobot([
-        { nama: "Direktori Kampung Dinoyo", bobot: 34 + rand() * 8 },
-        { nama: "Google Maps", bobot: 24 + rand() * 6 },
-        { nama: "Instagram & TikTok", bobot: 16 + rand() * 6 },
-        { nama: "Datang langsung", bobot: 12 + rand() * 4 },
-        { nama: "Agen & biro wisata", bobot: 6 + rand() * 4 },
-      ]),
-      asalPengunjung: persenDariBobot([
-        { nama: "Malang Raya", bobot: 38 + rand() * 6 },
-        { nama: "Surabaya & Sidoarjo", bobot: 22 + rand() * 5 },
-        { nama: "Jabodetabek", bobot: 14 + rand() * 4 },
-        { nama: "Kota lain di Jawa", bobot: 12 + rand() * 4 },
-        { nama: "Luar Jawa", bobot: 6 + rand() * 3 },
-        { nama: "Mancanegara", bobot: 3 + rand() * 3 },
-      ]),
-      banding: {
-        konversiToko: konversi,
-        konversiSentra: 21.4,
-        kunjunganHarianToko: Math.round(totalKunjungan / periode),
-        kunjunganHarianSentra: 14,
-        ratingToko: toko.length ? 4.8 : 0,
-        ratingSentra: 4.6,
-      },
       perToko,
-      produkPopuler,
-      reservasi,
-      ulasan,
+      sebaranKategori,
     };
   },
 };

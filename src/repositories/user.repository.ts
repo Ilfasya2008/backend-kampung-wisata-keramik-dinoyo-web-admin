@@ -11,6 +11,7 @@ export interface UserCredential {
   passwordHash: string;
   akunId: number | null;
   akunStatus: StatusAkun | null;
+  hasPendingKtpCorrection: boolean;
 }
 
 export interface SessionUser {
@@ -20,12 +21,19 @@ export interface SessionUser {
   email: string;
   role: Role;
   akunId: number | null;
+  akunStatus: StatusAkun | null;
+  hasPendingKtpCorrection: boolean;
   tokoSlugs: string[];
 }
 
 export type TakenField = "email" | "username" | "nik";
 
 export const userRepository = {
+  async hasPendingKtpCorrection(db: Db, nik: string | null | undefined): Promise<boolean> {
+    if (!nik) return false;
+    return (await db.pengajuan.count({ where: { nik, status: "menunggu", koreksiAlasan: { not: null } } })) > 0;
+  },
+
   async findByIdentifier(identifier: string): Promise<UserCredential | undefined> {
     const user = await prisma.user.findFirst({
       where: { OR: [{ email: identifier }, { username: identifier }] },
@@ -37,12 +45,14 @@ export const userRepository = {
         role: true,
         passwordHash: true,
         akunId: true,
-        akun: { select: { status: true } },
+        akun: { select: { status: true, nik: true } },
       },
     });
     if (!user) return undefined;
     const { akun, ...rest } = user;
-    return { ...rest, akunStatus: akun?.status ?? null };
+    const akunStatus = akun?.status ?? null;
+    const hasPendingKtpCorrection = akunStatus === "menunggu" ? await this.hasPendingKtpCorrection(prisma, akun?.nik) : false;
+    return { ...rest, akunStatus, hasPendingKtpCorrection };
   },
 
   /**
@@ -135,13 +145,16 @@ export const userRepository = {
             email: true,
             role: true,
             akunId: true,
+            akun: { select: { status: true, nik: true } },
             toko: { select: { toko: { select: { slug: true } } }, orderBy: { tokoId: "asc" } },
           },
         },
       },
     });
     if (!session) return undefined;
-    const { toko, ...user } = session.user;
-    return { ...user, tokoSlugs: toko.map((item) => item.toko.slug) };
+    const { toko, akun, ...user } = session.user;
+    const akunStatus = akun?.status ?? null;
+    const hasPendingKtpCorrection = akunStatus === "menunggu" ? await this.hasPendingKtpCorrection(prisma, akun?.nik) : false;
+    return { ...user, akunStatus, hasPendingKtpCorrection, tokoSlugs: toko.map((item) => item.toko.slug) };
   },
 };
