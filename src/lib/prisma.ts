@@ -19,6 +19,7 @@ const adapter = new PrismaMariaDb({
   password: env.db.password,
   database: env.db.database,
   connectionLimit: env.db.connectionLimit,
+  ...(env.db.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
 });
 
 export const prisma = new PrismaClient({

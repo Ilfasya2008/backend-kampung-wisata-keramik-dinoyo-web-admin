@@ -76,6 +76,7 @@ export const env = {
     password: process.env.DB_PASSWORD ?? "",
     database: required("DB_NAME"),
     connectionLimit: Number(process.env.DB_CONNECTION_LIMIT ?? 10),
+    ssl: process.env.DB_SSL === "true" || process.env.DB_SSL === "1",
   },
 };
 

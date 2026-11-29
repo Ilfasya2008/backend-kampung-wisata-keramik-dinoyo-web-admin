@@ -15,7 +15,8 @@ function databaseUrl(): string {
   const host = process.env.DB_HOST?.trim() || "localhost";
   const port = process.env.DB_PORT?.trim() || "3306";
   const database = process.env.DB_NAME?.trim() || "dinoyo_admin";
-  return `mysql://${user}${password}@${host}:${port}/${database}`;
+  const ssl = process.env.DB_SSL === "true" || process.env.DB_SSL === "1" ? "?sslaccept=strict" : "";
+  return `mysql://${user}${password}@${host}:${port}/${database}${ssl}`;
 }
 
 export default defineConfig({
