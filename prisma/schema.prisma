@@ -328,3 +328,18 @@ model AuditLog {
   @@index([userId], map: "fk_audit_user")
   @@map("audit_log")
 }
+
+/// Riwayat hasil kurator AI yang telah divalidasi (input sudah dianonimisasi).
+model AiInsight {
+  id             Int      @id @default(autoincrement()) @db.UnsignedInt
+  querySanitized String   @map("query_sanitized") @db.VarChar(500)
+  title          String   @db.VarChar(180)
+  category       String   @db.VarChar(60)
+  resultJson     Json     @map("result_json")
+  model          String   @db.VarChar(60)
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(0)
+
+  @@index([category, createdAt], map: "idx_ai_insights_category_created")
+  @@index([createdAt], map: "idx_ai_insights_created")
+  @@map("ai_insights")
+}

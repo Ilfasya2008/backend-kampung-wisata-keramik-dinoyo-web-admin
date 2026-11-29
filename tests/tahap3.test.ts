@@ -10,6 +10,7 @@ import { askAiCurator } from "../src/services/aiCurator.service";
 const app = createApp();
 const originalToko = prisma.toko;
 const originalProduk = prisma.produk;
+const originalAiInsight = prisma.aiInsight;
 const originalPublicAssetUrl = env.publicAssetUrl;
 const originalEnvPublicAssetUrl = process.env.PUBLIC_ASSET_URL;
 const originalGeminiKey = env.gemini.apiKey;
@@ -18,6 +19,7 @@ afterEach(() => {
   mock.restoreAll();
   Object.defineProperty(prisma, "toko", { value: originalToko, configurable: true, writable: true });
   Object.defineProperty(prisma, "produk", { value: originalProduk, configurable: true, writable: true });
+  Object.defineProperty(prisma, "aiInsight", { value: originalAiInsight, configurable: true, writable: true });
   env.publicAssetUrl = originalPublicAssetUrl;
   if (originalEnvPublicAssetUrl === undefined) {
     delete process.env.PUBLIC_ASSET_URL;
@@ -124,6 +126,13 @@ describe("Tahap 3 Backend: Public API & AI Kurator fixes", () => {
       writable: true,
       value: {
         findMany: async () => [],
+      },
+    });
+    Object.defineProperty(prisma, "aiInsight", {
+      configurable: true,
+      writable: true,
+      value: {
+        create: async (args: Record<string, unknown>) => args,
       },
     });
 
