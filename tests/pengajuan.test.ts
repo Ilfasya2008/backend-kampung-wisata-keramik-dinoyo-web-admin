@@ -46,9 +46,14 @@ describe("Validasi nama pengrajin & produk", () => {
     assert.match(errorField(tokoSchema, { pemilik: "<script>" }, "pemilik") ?? "", /hanya boleh berisi huruf/);
   });
 
-  it("teknik pembuatan harus dari daftar resmi", () => {
+  it("teknik pembuatan menerima preset maupun teknik khusus (3–80 karakter) dan menolak teks terlalu pendek/HTML; lokasiStok opsional", () => {
     assert.equal(errorField(produkSchema, { teknik: "Putar Tangan" }, "teknik"), undefined);
-    assert.match(errorField(produkSchema, { teknik: "asal ketik" }, "teknik") ?? "", /harus salah satu dari/);
+    assert.equal(errorField(produkSchema, { teknik: "Pembakaran Raku" }, "teknik"), undefined);
+    assert.match(errorField(produkSchema, { teknik: "ab" }, "teknik") ?? "", /minimal 3 karakter/);
+    assert.match(errorField(produkSchema, { teknik: "<script>" }, "teknik") ?? "", /Teknik pembuatan hanya boleh/);
+    assert.equal(parseSchema(produkSchema, { lokasiStok: "" }, false).value.lokasiStok, "");
+    assert.equal(parseSchema(produkSchema, {}, false).value.lokasiStok, "");
+    assert.match(errorField(produkSchema, { lokasiStok: "x".repeat(81) }, "lokasiStok") ?? "", /maksimal 80 karakter/);
   });
 
   it("nama produk hanya huruf: angka & karakter HTML ditolak", () => {

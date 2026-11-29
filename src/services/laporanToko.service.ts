@@ -107,12 +107,13 @@ export const laporanTokoService = {
 
     const perToko = toko.map((item) => {
       const rawGang = item.lokasiGang.trim();
+      const isPublic = item.status === "terverifikasi" && item.aktifPublik;
       return {
         slug: item.slug,
         nama: item.nama,
         lokasiGang: rawGang && rawGang !== "-" ? rawGang : "Lokasi belum diisi",
         status: item.status,
-        aktifPublik: item.aktifPublik,
+        aktifPublik: isPublic,
         jumlahProduk: produkBySlug.get(item.slug) ?? 0,
         klikWhatsapp: clicksBySlug.get(item.slug) ?? 0,
       };
@@ -135,7 +136,7 @@ export const laporanTokoService = {
         toko: {
           total: toko.length,
           terverifikasi: toko.filter((t) => t.status === "terverifikasi").length,
-          aktifPublik: toko.filter((t) => t.aktifPublik).length,
+          aktifPublik: toko.filter((t) => t.status === "terverifikasi" && t.aktifPublik).length,
         },
         produk: {
           total: produk.length,

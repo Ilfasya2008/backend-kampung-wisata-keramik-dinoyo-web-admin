@@ -36,6 +36,7 @@ const LABEL: Record<string, { judul: string; jenis: JenisAktivitas }> = {
   "akun:password": { judul: "Kata sandi diganti", jenis: "akun" },
   "akun:sesi": { judul: "Perangkat lain dikeluarkan", jenis: "akun" },
   "akun:profil": { judul: "Nama tampilan diubah", jenis: "akun" },
+  "akun:avatar": { judul: "Foto profil diperbarui", jenis: "akun" },
   "auth:login": { judul: "Login ke panel", jenis: "akun" },
   "auth:logout": { judul: "Keluar dari panel", jenis: "akun" },
   "auth:password": { judul: "Kata sandi diganti", jenis: "akun" },

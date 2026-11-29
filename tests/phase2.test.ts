@@ -102,6 +102,7 @@ describe("Phase 2: KTP correction & pengajuan verification", () => {
       sapaan: "Uji",
       email: "uji@test.id",
       role: "pengrajin" as const,
+      avatar: null,
       akunId: 10,
       akunStatus: "menunggu" as const,
       hasPendingKtpCorrection: true,
@@ -234,6 +235,86 @@ describe("Phase 2: Product partial update & RBAC produk:update", () => {
     assert.equal(res2.status, 200);
     assert.equal("stok" in updatedPayload, false);
     assert.equal(updatedPayload.stokLabel, "Pre-order (12 slot)");
+  });
+
+  it("POST /api/produk & PATCH /api/produk/:id accept custom teknik + empty lokasiStok and reject short teknik with 422", async () => {
+    loginAs(fakeUser("pengrajin", { tokoSlugs: ["toko-uji"] }));
+    let insertedPayload: Record<string, unknown> = {};
+    let updatedPayload: Record<string, unknown> = {};
+
+    const tx = {};
+    Object.defineProperty(prisma, "$transaction", {
+      configurable: true,
+      writable: true,
+      value: async (work: (client: typeof tx) => Promise<unknown>) => work(tx),
+    });
+    mock.method(produkRepository, "kategoriExists", async () => true);
+    mock.method(tokoRepository, "lockBySlug", async () => ({ id: 1, nama: "Toko Uji", slug: "toko-uji" }));
+    mock.method(tokoRepository, "findLabelForProduk", async () => ({ pemilik: "Ibu Uji" }));
+    mock.method(produkRepository, "insert", async (_db: unknown, data: Record<string, unknown>) => {
+      insertedPayload = data;
+      return 77;
+    });
+    mock.method(produkRepository, "setSku", async () => {});
+    mock.method(tokoRepository, "adjustJumlahProduk", async () => {});
+    mock.method(produkRepository, "lockById", async () => ({
+      id: 77,
+      nama: "Vas Raku",
+      tokoId: 1,
+      foto: "/images/x.jpg",
+      status: "tersedia" as const,
+      stokLabel: "Tersedia (5 pcs)",
+    }));
+    mock.method(produkRepository, "update", async (_db: unknown, _id: number, data: Record<string, unknown>) => {
+      updatedPayload = data;
+      return {} as never;
+    });
+    mock.method(auditRepository, "insert", async () => {});
+    mock.method(produkService, "findById", async () => ({
+      id: 77,
+      nama: "Vas Raku",
+      sku: "DNY-VAS-077",
+      tokoSlug: "toko-uji",
+      teknik: "Pembakaran Raku",
+      foto: "/images/sampul-galeri.jpg",
+      toko: { nama: "Toko Uji", inisial: "TU", pengrajin: "Ibu Uji" },
+      kategori: "Vas",
+      bahan: "Stoneware",
+      harga: 85_000,
+      catatanHarga: "",
+      status: "tersedia",
+      stokLabel: "Tersedia (5 pcs)",
+      lokasiStok: "",
+      aktifPublik: true,
+    }));
+
+    const validBody = {
+      tokoSlug: "toko-uji",
+      nama: "Vas Raku",
+      kategori: "Vas",
+      teknik: "Pembakaran Raku",
+      bahan: "Stoneware",
+      harga: 85_000,
+      status: "tersedia",
+      stok: 5,
+      lokasiStok: "",
+    };
+
+    const createRes = await request(app).post("/api/produk").set(BEARER).send(validBody);
+    assert.equal(createRes.status, 201);
+    assert.equal(insertedPayload.teknik, "Pembakaran Raku");
+    assert.equal(insertedPayload.lokasiStok, "");
+
+    const badCreate = await request(app).post("/api/produk").set(BEARER).send({ ...validBody, teknik: "ab" });
+    assert.equal(badCreate.status, 422);
+
+    const patchRes = await request(app).patch("/api/produk/77").set(BEARER).send({ teknik: "Glasir Abu Jerami", lokasiStok: "" });
+    assert.equal(patchRes.status, 200);
+    assert.equal(updatedPayload.teknik, "Glasir Abu Jerami");
+    assert.equal(updatedPayload.lokasiStok, "");
+
+    const badPatch = await request(app).patch("/api/produk/77").set(BEARER).send({ teknik: "ab" });
+    assert.equal(badPatch.status, 422);
   });
 });
 

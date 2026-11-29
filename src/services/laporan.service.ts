@@ -80,7 +80,7 @@ export const laporanService = {
       const lorong = normalizeLokasiGang(toko.lokasiGang);
       const entry = lorongMap.get(lorong) ?? { jumlahToko: 0, tokoAktif: 0 };
       entry.jumlahToko += 1;
-      if (toko.aktifPublik) entry.tokoAktif += 1;
+      if (toko.status === "terverifikasi" && toko.aktifPublik) entry.tokoAktif += 1;
       lorongMap.set(lorong, entry);
     }
     const sebaranLorong = Array.from(lorongMap.entries())
@@ -134,7 +134,7 @@ export const laporanService = {
           total: tokoRows.length,
           terverifikasi: tokoRows.filter((t) => t.status === "terverifikasi").length,
           menunggu: tokoRows.filter((t) => t.status === "menunggu").length,
-          aktifPublik: tokoRows.filter((t) => t.aktifPublik).length,
+          aktifPublik: tokoRows.filter((t) => t.status === "terverifikasi" && t.aktifPublik).length,
         },
         produk: {
           total: produkRows.length,

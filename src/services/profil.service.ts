@@ -1,12 +1,15 @@
 import { hashPassword, verifyPassword } from "../auth/password";
 import { hashToken, sessionStore } from "../auth/sessionStore";
+import { IMAGE_EXTENSION } from "../lib/fileType";
 import { prisma, withTransaction } from "../lib/prisma";
+import { storage } from "../lib/storage";
 import { validatePassword } from "../lib/validatePassword";
 import { auditRepository } from "../repositories/audit.repository";
 import { peranFromDb } from "../repositories/akun.repository";
 import { produkRepository } from "../repositories/produk.repository";
 import { userRepository } from "../repositories/user.repository";
 import type { AdminUser } from "../types";
+import type { UploadedFile } from "../types/express";
 import { toAktivitas } from "../utils/aktivitas";
 import { HttpError } from "../utils/httpError";
 
@@ -81,6 +84,7 @@ export const profilService = {
       sapaan: profil.sapaan,
       email: profil.email,
       username: profil.username,
+      avatar: profil.avatar ?? null,
       peran: user.peran,
       role: user.role,
       terakhirLogin: profil.lastLoginAt?.toISOString() ?? null,
@@ -155,5 +159,48 @@ export const profilService = {
       return count;
     });
     return { sesiDicabut: jumlah };
+  },
+
+  async uploadAvatar(user: AdminUser, file: UploadedFile): Promise<{ avatar: string }> {
+    const uploaded = await storage.upload(`avatar/user-${user.id}.${IMAGE_EXTENSION[file.contentType]}`, file.buffer, file.contentType);
+    let oldAvatar: string | null = null;
+    try {
+      oldAvatar = await withTransaction(async (tx) => {
+        const previous = await userRepository.findAvatar(tx, user.id);
+        await userRepository.updateAvatar(tx, user.id, uploaded.url);
+        await auditRepository.insert(tx, {
+          userId: user.id,
+          aksi: "akun:avatar",
+          target: user.email,
+          detail: `${uploaded.pathname} (${file.contentType}, ${file.size} B)`.slice(0, 255),
+        });
+        return previous;
+      });
+    } catch (error) {
+      await storage.remove(uploaded.url);
+      throw error;
+    }
+    if (oldAvatar && oldAvatar !== uploaded.url) {
+      await storage.remove(oldAvatar);
+    }
+    return { avatar: uploaded.url };
+  },
+
+  async removeAvatar(user: AdminUser): Promise<{ avatar: null }> {
+    const oldAvatar = await withTransaction(async (tx) => {
+      const previous = await userRepository.findAvatar(tx, user.id);
+      await userRepository.updateAvatar(tx, user.id, null);
+      await auditRepository.insert(tx, {
+        userId: user.id,
+        aksi: "akun:avatar",
+        target: user.email,
+        detail: "Foto profil dihapus",
+      });
+      return previous;
+    });
+    if (oldAvatar) {
+      await storage.remove(oldAvatar);
+    }
+    return { avatar: null };
   },
 };

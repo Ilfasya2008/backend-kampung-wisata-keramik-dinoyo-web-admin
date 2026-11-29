@@ -23,7 +23,7 @@ export interface ProdukInput {
   catatanHarga: string;
   status: StatusProduk;
   stok: number;
-  lokasiStok: string;
+  lokasiStok?: string;
   badge: string;
 }
 
@@ -106,7 +106,7 @@ export const produkService = {
         status: input.status,
         aktifPublik: true,
         stokLabel: labelStok(input.status, input.stok),
-        lokasiStok: input.lokasiStok,
+        lokasiStok: (input.lokasiStok ?? "").trim(),
       });
       await produkRepository.setSku(tx, produkId, `DNY-${kodeKategori(input.kategori)}-${String(produkId).padStart(3, "0")}`);
       await tokoRepository.adjustJumlahProduk(tx, toko.id, 1);
@@ -145,7 +145,7 @@ export const produkService = {
         ...(input.harga !== undefined ? { harga: input.harga } : {}),
         ...(input.catatanHarga !== undefined ? { catatanHarga: input.catatanHarga } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.lokasiStok !== undefined ? { lokasiStok: input.lokasiStok } : {}),
+        ...(input.lokasiStok !== undefined ? { lokasiStok: (input.lokasiStok ?? "").trim() } : {}),
         ...(input.badge !== undefined ? { badge: input.badge || null } : {}),
         ...(nextStokLabel !== undefined ? { stokLabel: nextStokLabel } : {}),
       });

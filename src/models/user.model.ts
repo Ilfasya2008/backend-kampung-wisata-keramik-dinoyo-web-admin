@@ -44,6 +44,7 @@ export interface AdminUser {
   role: Role;
   izin: Permission[];
   tokoSlugs: string[];
+  avatar?: string | null;
 }
 
 /** Authenticated server principal; never serialize this type to clients. */

@@ -25,13 +25,14 @@ function salamWaktu(date: Date) {
  */
 function kelengkapan(toko: Toko) {
   const edit = `/toko/${toko.slug}`;
+  const isPublic = toko.status === "terverifikasi" && toko.aktifPublik;
   const item = [
     { label: "Foto sampul toko", ok: toko.foto !== FOTO_BAWAAN, href: edit, saran: "Unggah foto sampul workshop/galeri" },
     { label: "Deskripsi toko (min. 50 karakter)", ok: toko.deskripsi.trim().length >= 50, href: edit, saran: "Ceritakan sejarah & keahlian studio" },
     { label: "Alamat lengkap", ok: toko.alamat.trim() !== "", href: edit, saran: "Lengkapi alamat agar mudah ditemukan" },
     { label: "Kategori spesialisasi", ok: toko.kategori.length > 0, href: edit, saran: "Pilih kategori spesialisasi" },
     { label: "Minimal satu produk di katalog", ok: toko.jumlahProduk > 0, href: "/produk/tambah", saran: "Tambahkan produk pertama" },
-    { label: "Tampil di direktori publik", ok: toko.aktifPublik, href: edit, saran: "Aktifkan tampilan di direktori" },
+    { label: "Tampil di direktori publik", ok: isPublic, href: edit, saran: "Aktifkan tampilan di direktori" },
   ];
   const selesai = item.filter((entry) => entry.ok).length;
   return { persen: Math.round((selesai / item.length) * 100), selesai, total: item.length, item };
@@ -39,22 +40,25 @@ function kelengkapan(toko: Toko) {
 
 /** Tahapan perjalanan toko di paguyuban: daftar → verifikasi → akreditasi → tampil publik. */
 function tahapan(toko: Toko) {
+  const isVerified = toko.status === "terverifikasi";
+  const isAccredited = isVerified && toko.akreditasi;
+  const isPublic = isVerified && toko.aktifPublik;
   return [
     { label: "Pendaftaran", keterangan: "Data toko tercatat", status: "selesai" as const },
     {
       label: "Verifikasi Berkas",
-      keterangan: toko.status === "terverifikasi" ? "Lolos verifikasi paguyuban" : toko.status === "menunggu" ? "Sedang ditinjau admin" : "Toko dinonaktifkan",
-      status: toko.status === "terverifikasi" ? ("selesai" as const) : toko.status === "menunggu" ? ("berjalan" as const) : ("terhenti" as const),
+      keterangan: isVerified ? "Lolos verifikasi paguyuban" : toko.status === "menunggu" ? "Sedang ditinjau admin" : "Toko dinonaktifkan",
+      status: isVerified ? ("selesai" as const) : toko.status === "menunggu" ? ("berjalan" as const) : ("terhenti" as const),
     },
     {
       label: "Akreditasi Kriya",
-      keterangan: toko.akreditasi ? "Keaslian karya diakui" : "Menunggu kurasi kuartal",
-      status: toko.akreditasi ? ("selesai" as const) : toko.status === "terverifikasi" ? ("berjalan" as const) : ("menunggu" as const),
+      keterangan: isAccredited ? "Keaslian karya diakui" : "Menunggu kurasi kuartal",
+      status: isAccredited ? ("selesai" as const) : isVerified ? ("berjalan" as const) : ("menunggu" as const),
     },
     {
       label: "Tampil Publik",
-      keterangan: toko.aktifPublik ? "Terlihat di direktori" : "Belum ditampilkan",
-      status: toko.aktifPublik ? ("selesai" as const) : ("menunggu" as const),
+      keterangan: isPublic ? "Terlihat di direktori" : "Belum ditampilkan",
+      status: isPublic ? ("selesai" as const) : ("menunggu" as const),
     },
   ];
 }
@@ -144,8 +148,8 @@ export const berandaService = {
         tahunBerdiri: item.tahunBerdiri,
         status: item.status,
         badge: item.badge ?? null,
-        akreditasi: item.akreditasi,
-        aktifPublik: item.aktifPublik,
+        akreditasi: item.status === "terverifikasi" && item.akreditasi,
+        aktifPublik: item.status === "terverifikasi" && item.aktifPublik,
         jumlahProduk: item.jumlahProduk,
         diperbarui: item.diperbarui,
         kelengkapan: kelengkapan(item),

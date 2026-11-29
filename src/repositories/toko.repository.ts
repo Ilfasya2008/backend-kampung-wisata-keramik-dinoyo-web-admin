@@ -12,8 +12,11 @@ type TokoRow = Prisma.TokoGetPayload<{ include: typeof TOKO_INCLUDE }>;
 
 /** Transformasi field: relasi kategori → array teks, badge/stempel NULL → tidak ada, DATETIME → ISO, jumlahProduk live dari _count.produk. */
 function toToko({ kategori, gambar = [], _count, badge, stempel, fotoKtp, diperbarui, ...row }: TokoRow): Toko {
+  const isVerified = row.status === "terverifikasi";
   return {
     ...row,
+    aktifPublik: isVerified && row.aktifPublik,
+    akreditasi: isVerified && row.akreditasi,
     jumlahProduk: _count?.produk ?? row.jumlahProduk ?? 0,
     kategori: kategori.map((item) => item.kategori),
     galeri: gambar.map((item) => ({ id: item.id, url: item.url })),

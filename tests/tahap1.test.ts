@@ -11,6 +11,8 @@ import { tokoRepository } from "../src/repositories/toko.repository";
 import { akunService } from "../src/services/akun.service";
 import { berandaService } from "../src/services/beranda.service";
 import { dashboardService } from "../src/services/dashboard.service";
+import { laporanService } from "../src/services/laporan.service";
+import { laporanTokoService } from "../src/services/laporanToko.service";
 import { pengajuanService } from "../src/services/pengajuan.service";
 import { DEFAULT_TOKO, tokoService } from "../src/services/toko.service";
 import type { Toko, TokoInput } from "../src/types";
@@ -18,12 +20,18 @@ import { BEARER, fakeUser, loginAs } from "./helpers";
 
 const app = createApp();
 const originalTx = prisma.$transaction;
+const originalToko = prisma.toko;
+const originalProduk = prisma.produk;
+const originalAkun = prisma.akun;
 const originalUser = prisma.user;
 const originalAuditLog = prisma.auditLog;
 
 afterEach(() => {
   mock.restoreAll();
   Object.defineProperty(prisma, "$transaction", { value: originalTx, configurable: true, writable: true });
+  Object.defineProperty(prisma, "toko", { value: originalToko, configurable: true, writable: true });
+  Object.defineProperty(prisma, "produk", { value: originalProduk, configurable: true, writable: true });
+  Object.defineProperty(prisma, "akun", { value: originalAkun, configurable: true, writable: true });
   Object.defineProperty(prisma, "user", { value: originalUser, configurable: true, writable: true });
   Object.defineProperty(prisma, "auditLog", { value: originalAuditLog, configurable: true, writable: true });
 });
@@ -145,6 +153,99 @@ describe("Tahap 1 P0-2: Public visibility & accreditation gate for unverified sh
 
     await tokoService.update(fakeUser("admin"), "studio-uji-dinoyo", { status: "menunggu" });
     assert.deepEqual(savedPatch, { status: "menunggu", aktifPublik: false, akreditasi: false });
+  });
+
+  it("masks unverified shops across toToko DTO, analytics whatsapp click, beranda, laporan, and laporanToko", async () => {
+    const fakeDb = {
+      toko: {
+        findMany: async () => [
+          {
+            ...sampleTokoDto({ status: "menunggu", aktifPublik: true, akreditasi: true }),
+            kategori: [{ kategori: "Gerabah" }],
+            gambar: [],
+            _count: { produk: 1 },
+            badge: null,
+            stempel: null,
+            fotoKtp: null,
+            diperbarui: new Date("2026-11-29T00:00:00Z"),
+          },
+        ],
+      },
+    };
+    const [dto] = await tokoRepository.findMany(fakeDb as never, fakeUser("admin"));
+    assert.equal(dto.aktifPublik, false);
+    assert.equal(dto.akreditasi, false);
+
+    let capturedWhere: Record<string, unknown> | undefined;
+    Object.defineProperty(prisma, "toko", {
+      configurable: true,
+      writable: true,
+      value: {
+        findFirst: async (args: { where: Record<string, unknown> }) => {
+          capturedWhere = args.where;
+          return null;
+        },
+        findMany: async () => [
+          { slug: "unverified-shop", nama: "Unverified", status: "menunggu", aktifPublik: true, lokasiGang: "Gg. IX No. 1" },
+          { slug: "inactive-shop", nama: "Inactive", status: "nonaktif", aktifPublik: true, lokasiGang: "Gg. IX No. 2" },
+        ],
+      },
+    });
+    Object.defineProperty(prisma, "produk", {
+      configurable: true,
+      writable: true,
+      value: { findMany: async () => [] },
+    });
+    Object.defineProperty(prisma, "akun", {
+      configurable: true,
+      writable: true,
+      value: { groupBy: async () => [] },
+    });
+    Object.defineProperty(prisma, "auditLog", {
+      configurable: true,
+      writable: true,
+      value: { findMany: async () => [] },
+    });
+
+    const waRes = await request(app).post("/api/analytics/whatsapp").send({ tokoSlug: "unverified-shop", sumber: "detail" });
+    assert.equal(waRes.status, 404);
+    assert.deepEqual(capturedWhere, { slug: "unverified-shop", aktifPublik: true, status: "terverifikasi" });
+
+    const lap = await laporanService.ringkasan(30);
+    assert.equal(lap.ringkasan.toko.aktifPublik, 0);
+    assert.equal(lap.sebaranLorong[0].tokoAktif, 0);
+
+    mock.method(tokoRepository, "findMany", async () => [
+      sampleTokoDto({ status: "menunggu", aktifPublik: true, akreditasi: true }),
+    ]);
+    mock.method(produkRepository, "findMany", async () => []);
+    mock.method(produkRepository, "ringkasan", async () => ({
+      totalKoleksi: 0,
+      pengrajin: 0,
+      stokTersedia: 0,
+      preOrder: 0,
+      habis: 0,
+      aktifPublik: 0,
+    }));
+    mock.method(produkRepository, "kategori", async () => []);
+    mock.method(auditRepository, "recentFor", async () => []);
+    mock.method(auditRepository, "whatsappClicks", async () => []);
+    Object.defineProperty(prisma, "user", {
+      configurable: true,
+      writable: true,
+      value: { findUnique: async () => ({ akun: null }) },
+    });
+
+    const beranda = await berandaService.ringkasan(fakeUser("pengrajin"));
+    assert.equal(beranda.toko[0].aktifPublik, false);
+    assert.equal(beranda.toko[0].akreditasi, false);
+    assert.equal(beranda.toko[0].kelengkapan.item.find((i) => i.label === "Tampil di direktori publik")?.ok, false);
+    assert.equal(beranda.toko[0].tahapan.find((t) => t.label === "Akreditasi Kriya")?.status, "menunggu");
+    assert.equal(beranda.toko[0].tahapan.find((t) => t.label === "Tampil Publik")?.status, "menunggu");
+
+    const lapToko = await laporanTokoService.laporan(fakeUser("pengrajin"), 30);
+    assert.equal(lapToko.ringkasan.toko.aktifPublik, 0);
+    assert.equal(lapToko.perToko[0].aktifPublik, false);
   });
 });
 

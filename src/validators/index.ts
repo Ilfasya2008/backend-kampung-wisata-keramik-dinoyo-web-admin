@@ -1,5 +1,4 @@
 import { BAHAN_PRODUK, EMAIL, EMAIL_MAX, NAMA_ORANG, NAMA_PRODUK, NIK, USERNAME, WHATSAPP_ID } from "../lib/validate";
-import { TEKNIK_PEMBUATAN } from "../models";
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from "../lib/validatePassword";
 import type { Schema } from "../utils/schema";
 
@@ -107,14 +106,13 @@ export const produkSchema: Schema = {
   tokoSlug: { type: "string", label: "Toko", required: true, max: 80 },
   nama: { type: "string", label: "Nama produk", required: true, min: 3, max: 120, pattern: NAMA_PRODUK, patternMessage: "Nama produk hanya boleh berisi huruf, spasi, dan tanda baca sederhana (. , - & ( ) / ') — tanpa angka" },
   kategori: { type: "string", label: "Kategori", required: true, max: 60 },
-  // Daftar tertutup (models/produk.model.ts) — sama dengan pilihan dropdown di form produk.
-  teknik: { type: "string", label: "Teknik pembuatan", required: true, enum: TEKNIK_PEMBUATAN },
+  teknik: { type: "string", label: "Teknik pembuatan", required: true, min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Teknik pembuatan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana" },
   bahan: { type: "string", label: "Bahan", required: true, min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Bahan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana" },
   harga: { type: "number", label: "Harga", required: true, integer: true, min: 1000, max: 100_000_000 },
   catatanHarga: { type: "string", label: "Catatan harga", max: 80, default: "" },
   status: { type: "string", label: "Status stok", required: true, enum: ["tersedia", "habis", "preorder"] },
   stok: { type: "number", label: "Jumlah stok", integer: true, min: 0, max: 100_000, default: 0 },
-  lokasiStok: { type: "string", label: "Lokasi stok", required: true, min: 2, max: 80 },
+  lokasiStok: { type: "string", label: "Lokasi stok", max: 80, default: "" },
   badge: { type: "string", label: "Label", max: 40, default: "" },
 };
 
@@ -122,13 +120,13 @@ export const produkSchema: Schema = {
 export const produkUpdateSchema: Schema = {
   nama: { type: "string", label: "Nama produk", min: 3, max: 120, pattern: NAMA_PRODUK, patternMessage: "Nama produk hanya boleh berisi huruf, spasi, dan tanda baca sederhana (. , - & ( ) / ') — tanpa angka" },
   kategori: { type: "string", label: "Kategori", max: 60 },
-  teknik: { type: "string", label: "Teknik pembuatan", enum: TEKNIK_PEMBUATAN },
+  teknik: { type: "string", label: "Teknik pembuatan", min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Teknik pembuatan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana" },
   bahan: { type: "string", label: "Bahan", min: 3, max: 80, pattern: BAHAN_PRODUK, patternMessage: "Bahan hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana" },
   harga: { type: "number", label: "Harga", integer: true, min: 1000, max: 100_000_000 },
   catatanHarga: { type: "string", label: "Catatan harga", max: 80 },
   status: { type: "string", label: "Status stok", enum: ["tersedia", "habis", "preorder"] },
   stok: { type: "number", label: "Jumlah stok", integer: true, min: 0, max: 100_000 },
-  lokasiStok: { type: "string", label: "Lokasi stok", min: 2, max: 80 },
+  lokasiStok: { type: "string", label: "Lokasi stok", max: 80 },
   badge: { type: "string", label: "Label", max: 40 },
 };
 

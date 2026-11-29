@@ -42,6 +42,7 @@ function toPublicUser(user: SessionUser): AuthenticatedUser {
     role: user.role,
     izin: [...izin],
     tokoSlugs: user.tokoSlugs,
+    avatar: user.avatar ?? null,
     akunId: user.akunId,
   };
 }

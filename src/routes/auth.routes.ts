@@ -47,6 +47,8 @@ router.post("/logout", authenticate, authController.logout);
  */
 router.get("/profil", authenticate, can("profil:update"), noStore, authController.profil);
 router.patch("/profil", authenticate, can("profil:update"), noStore, validate({ body: profilSchema }), authController.ubahProfil);
+router.put("/profil/avatar", authenticate, can("profil:update"), noStore, ...imageUpload({ maxBytes: env.blob.maxFotoBytes }), authController.uploadAvatar);
+router.delete("/profil/avatar", authenticate, can("profil:update"), noStore, authController.hapusAvatar);
 router.patch("/password", authenticate, can("profil:update"), noStore, passwordLimiter, validate({ body: passwordSchema }), authController.gantiPassword);
 router.delete("/sesi", authenticate, can("profil:update"), authController.cabutSesiLain);
 

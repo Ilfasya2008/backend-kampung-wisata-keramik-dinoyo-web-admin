@@ -104,6 +104,16 @@ export const authController = {
     res.success(await profilService.ubahSapaan(currentUser(req), sapaan), { message: "Nama tampilan berhasil diperbarui" });
   },
 
+  async uploadAvatar(req: Request, res: Response) {
+    const result = await profilService.uploadAvatar(currentUser(req), req.file!);
+    res.success(result, { message: "Foto profil berhasil diperbarui" });
+  },
+
+  async hapusAvatar(req: Request, res: Response) {
+    const result = await profilService.removeAvatar(currentUser(req));
+    res.success(result, { message: "Foto profil dihapus" });
+  },
+
   async gantiPassword(req: Request, res: Response) {
     const body = req.validated.body as { passwordLama: string; passwordBaru: string };
     const result = await profilService.gantiPassword(currentUser(req), req.auth!.token, body);

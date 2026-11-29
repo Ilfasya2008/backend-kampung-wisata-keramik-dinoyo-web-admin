@@ -20,6 +20,7 @@ export interface SessionUser {
   sapaan: string;
   email: string;
   role: Role;
+  avatar: string | null;
   akunId: number | null;
   akunStatus: StatusAkun | null;
   hasPendingKtpCorrection: boolean;
@@ -122,6 +123,7 @@ export const userRepository = {
         sapaan: true,
         email: true,
         username: true,
+        avatar: true,
         lastLoginAt: true,
         akun: { select: { nik: true, whatsapp: true, toko: true, lokasi: true, peran: true, status: true } },
         toko: { select: { toko: { select: { slug: true, nama: true } } }, orderBy: { tokoId: "asc" } },
@@ -129,6 +131,15 @@ export const userRepository = {
     });
     if (!user) return undefined;
     return { ...user, toko: user.toko.map((item) => item.toko) };
+  },
+
+  async findAvatar(db: Db, id: number): Promise<string | null> {
+    const row = await db.user.findUnique({ where: { id }, select: { avatar: true } });
+    return row?.avatar ?? null;
+  },
+
+  async updateAvatar(db: Db, id: number, avatar: string | null): Promise<void> {
+    await db.user.update({ where: { id }, data: { avatar } });
   },
 
   /** Hash + identitas untuk verifikasi & aturan kekuatan kata sandi baru. */
@@ -168,6 +179,7 @@ export const userRepository = {
             sapaan: true,
             email: true,
             role: true,
+            avatar: true,
             akunId: true,
             akun: { select: { status: true, nik: true } },
             toko: { select: { toko: { select: { slug: true } } }, orderBy: { tokoId: "asc" } },
