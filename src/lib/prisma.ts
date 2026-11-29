@@ -19,6 +19,8 @@ const adapter = new PrismaMariaDb({
   password: env.db.password,
   database: env.db.database,
   connectionLimit: env.db.connectionLimit,
+  connectTimeout: 15_000,
+  acquireTimeout: 15_000,
   ...(env.db.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
 });
 

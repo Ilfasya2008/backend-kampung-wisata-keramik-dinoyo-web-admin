@@ -3,3 +3,5 @@ dist
 .env
 # Prisma Client dibuat ulang oleh `prisma generate` (otomatis saat npm install)
 src/generated
+.vercel
+.env*
