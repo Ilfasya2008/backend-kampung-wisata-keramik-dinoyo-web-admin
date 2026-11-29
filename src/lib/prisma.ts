@@ -42,7 +42,7 @@ export function withTransaction<T>(work: (tx: Prisma.TransactionClient) => Promi
 }
 
 /** Tabel yang boleh dikunci — nama tabel tidak bisa memakai placeholder, jadi dibatasi lewat tipe. */
-type LockableTable = "akun" | "toko" | "produk" | "pengajuan" | "ktp_upload_tokens";
+type LockableTable = "akun" | "toko" | "produk" | "pengajuan" | "ktp_upload_tokens" | "password_reset_tokens";
 
 /**
  * Kunci baris (SELECT ... FOR UPDATE) agar tidak diubah transaksi lain sampai COMMIT.
@@ -50,7 +50,8 @@ type LockableTable = "akun" | "toko" | "produk" | "pengajuan" | "ktp_upload_toke
  * lewat placeholder. Hanya bermakna bila dipanggil dengan klien transaksi.
  */
 export async function lockRow(tx: Prisma.TransactionClient, table: LockableTable, id: number | string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ id: number | string }[]>`SELECT ${Prisma.raw(table === "ktp_upload_tokens" ? "token_hash AS id" : "id")} FROM ${Prisma.raw(`\`${table}\``)} WHERE ${Prisma.raw(table === "ktp_upload_tokens" ? "token_hash" : "id")} = ${id} FOR UPDATE`;
+  const isTokenTable = table === "ktp_upload_tokens" || table === "password_reset_tokens";
+  const rows = await tx.$queryRaw<{ id: number | string }[]>`SELECT ${Prisma.raw(isTokenTable ? "token_hash AS id" : "id")} FROM ${Prisma.raw(`\`${table}\``)} WHERE ${Prisma.raw(isTokenTable ? "token_hash" : "id")} = ${id} FOR UPDATE`;
   return rows.length > 0;
 }
 

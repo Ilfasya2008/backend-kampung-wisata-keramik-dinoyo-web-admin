@@ -202,6 +202,33 @@ export const registerLimiter = rateLimit({
   message: () => "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti.",
 });
 
+/** Lupa kata sandi per IP: maksimal 5 permintaan per 15 menit. */
+export const forgotPasswordIpLimiter = rateLimit({
+  windowMs: 15 * MINUTE,
+  max: 5,
+  key: clientIp,
+  message: (menit) => `Terlalu banyak permintaan atur ulang kata sandi dari jaringan ini. Coba lagi dalam ${menit} menit.`,
+});
+
+/** Lupa kata sandi per alamat email ternormalisasi: maksimal 3 permintaan per 15 menit. */
+export const forgotPasswordEmailLimiter = rateLimit({
+  windowMs: 15 * MINUTE,
+  max: 3,
+  key: (req) => {
+    const email = normalizeIdentifier((req.body as { email?: unknown } | undefined)?.email);
+    return email ? `reset-email:${email}` : `reset-email-ip:${clientIp(req)}`;
+  },
+  message: (menit) => `Terlalu banyak permintaan atur ulang kata sandi untuk email ini. Coba lagi dalam ${menit} menit.`,
+});
+
+/** Eksekusi reset kata sandi per IP: maksimal 10 percobaan per 15 menit. */
+export const resetPasswordLimiter = rateLimit({
+  windowMs: 15 * MINUTE,
+  max: 10,
+  key: clientIp,
+  message: (menit) => `Terlalu banyak percobaan atur ulang kata sandi dari jaringan ini. Coba lagi dalam ${menit} menit.`,
+});
+
 export const aiCuratorLimiter = rateLimit({
   windowMs: 1 * MINUTE,
   max: 15,

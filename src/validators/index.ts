@@ -11,6 +11,15 @@ export const loginSchema: Schema = {
   remember: { type: "boolean", default: false },
 };
 
+export const forgotPasswordSchema: Schema = {
+  email: { type: "string", label: "Email", required: true, max: EMAIL_MAX, pattern: EMAIL, patternMessage: "Format email tidak valid (contoh: nama@gmail.com)" },
+};
+
+export const resetPasswordSchema: Schema = {
+  token: { type: "string", label: "Token reset", required: true, min: 32, max: 128 },
+  passwordBaru: { type: "string", label: "Kata sandi baru", required: true, min: PASSWORD_MIN, max: PASSWORD_MAX },
+};
+
 /**
  * Aturan format pendaftaran (lihat src/lib/validate.ts & validatePassword.ts).
  * Validasi di browser hanya untuk kenyamanan, yang di sini adalah penentu akhir.

@@ -3,12 +3,20 @@ import { authController } from "../controllers/auth.controller";
 import { authenticate } from "../middleware/authMiddleware";
 import { noStore } from "../middleware/cacheControl";
 import { imageUpload } from "../middleware/upload";
-import { registerKtpUploadLimiter } from "../middleware/rateLimiter";
+import {
+  forgotPasswordEmailLimiter,
+  forgotPasswordIpLimiter,
+  loginIpLimiter,
+  loginLimiter,
+  passwordLimiter,
+  registerKtpUploadLimiter,
+  registerLimiter,
+  resetPasswordLimiter,
+} from "../middleware/rateLimiter";
 import { env } from "../config/env";
-import { loginIpLimiter, loginLimiter, passwordLimiter, registerLimiter } from "../middleware/rateLimiter";
 import { requirePermission as can } from "../middleware/requireRole";
 import { validate } from "../middleware/validate";
-import { loginSchema, passwordSchema, profilSchema, registerSchema } from "../validators";
+import { forgotPasswordSchema, loginSchema, passwordSchema, profilSchema, registerSchema, resetPasswordSchema } from "../validators";
 
 /**
  * Modul rute autentikasi → di-mount di /api/auth (lihat routes/index.ts, dipasang di app.ts lewat /api).
@@ -25,6 +33,8 @@ const router = Router();
 router.post("/register/ktp", noStore, registerKtpUploadLimiter, ...imageUpload({ maxBytes: env.blob.maxFotoBytes }), authController.uploadKtp);
 router.post("/register", noStore, registerLimiter, validate({ body: registerSchema }), authController.register);
 router.post("/login", noStore, loginIpLimiter, loginLimiter, validate({ body: loginSchema }), authController.login);
+router.post("/lupa-sandi", noStore, forgotPasswordIpLimiter, forgotPasswordEmailLimiter, validate({ body: forgotPasswordSchema }), authController.lupaSandi);
+router.post("/reset-sandi", noStore, resetPasswordLimiter, validate({ body: resetPasswordSchema }), authController.resetSandi);
 router.get("/me", authenticate, noStore, authController.me);
 router.post("/logout", authenticate, authController.logout);
 

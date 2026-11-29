@@ -78,6 +78,18 @@ export const authController = {
     res.success(akun, { status: 201, message: "Pendaftaran berhasil. Akun Anda menunggu aktivasi admin paguyuban." });
   },
 
+  async lupaSandi(req: Request, res: Response) {
+    const { email } = req.validated.body as { email: string };
+    const result = await authService.requestPasswordReset(email);
+    res.success(result, { message: "Jika email terdaftar dan aktif, tautan atur ulang kata sandi telah dikirim." });
+  },
+
+  async resetSandi(req: Request, res: Response) {
+    const body = req.validated.body as { token: string; passwordBaru: string };
+    const result = await authService.resetPassword(body);
+    res.success(result, { message: "Kata sandi berhasil diatur ulang. Silakan masuk dengan kata sandi baru." });
+  },
+
   me(req: Request, res: Response) {
     const { akunId: _akunId, ...user } = currentUser(req);
     res.success(user);

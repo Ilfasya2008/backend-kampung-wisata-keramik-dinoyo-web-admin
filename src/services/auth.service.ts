@@ -1,9 +1,13 @@
 import { hashPassword, hashPasswordSync, verifyPassword } from "../auth/password";
 import { permissionsOf, ROLE_LABEL } from "../auth/policy";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { hashToken, type SessionClient, sessionStore } from "../auth/sessionStore";
+import { env } from "../config/env";
+import { mailer } from "../lib/mailer";
 import { isDuplicateEntry, lockRow, prisma, withTransaction } from "../lib/prisma";
 import { normalizeEmail, normalizeIdentifier } from "../lib/validate";
+import { validatePassword } from "../lib/validatePassword";
+import { logger } from "../logger";
 import { akunRepository } from "../repositories/akun.repository";
 import { auditRepository } from "../repositories/audit.repository";
 import { pengajuanRepository } from "../repositories/pengajuan.repository";
@@ -199,5 +203,110 @@ export const authService = {
 
   logout(token: string) {
     return sessionStore.revoke(token);
+  },
+
+  async requestPasswordReset(rawEmail: string) {
+    const email = normalizeEmail(rawEmail);
+    const user = await userRepository.findByEmailForReset(email);
+    if (!user || (user.akunId !== null && user.akunStatus !== "aktif")) {
+      return { sent: true };
+    }
+
+    const expiresMinutes = 30;
+    const { rawToken, tokenHash } = await withTransaction(async (tx) => {
+      await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
+      const generated = randomBytes(32).toString("base64url");
+      const hashed = hashToken(generated);
+      await tx.passwordResetToken.create({
+        data: {
+          tokenHash: hashed,
+          userId: user.id,
+          expiresAt: new Date(Date.now() + expiresMinutes * 60_000),
+        },
+      });
+      await auditRepository.insert(tx, {
+        userId: user.id,
+        aksi: "auth:reset-request",
+        target: user.nama,
+        detail: "Permintaan tautan atur ulang kata sandi",
+      });
+      return { rawToken: generated, tokenHash: hashed };
+    });
+
+    const resetUrl = `${env.appUrl}/reset-sandi?token=${encodeURIComponent(rawToken)}`;
+    try {
+      await mailer.sendPasswordResetEmail({
+        to: user.email,
+        nama: user.nama,
+        resetUrl,
+        expiresMinutes,
+        idempotencyKey: `password-reset/${tokenHash.slice(0, 32)}`,
+      });
+    } catch (err) {
+      logger.error({ err }, "Gagal mengirim email reset kata sandi");
+    }
+
+    return { sent: true };
+  },
+
+  async resetPassword(input: { token: string; passwordBaru: string }) {
+    const tokenHash = hashToken(input.token.trim());
+    const INVALID_TOKEN_MESSAGE = "Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa";
+
+    const outcome = await withTransaction(async (tx): Promise<{ ok: true } | { ok: false; error: HttpError }> => {
+      if (!(await lockRow(tx, "password_reset_tokens", tokenHash))) {
+        throw new HttpError(400, INVALID_TOKEN_MESSAGE);
+      }
+
+      const row = await tx.passwordResetToken.findUnique({
+        where: { tokenHash },
+        include: {
+          user: {
+            select: {
+              id: true,
+              nama: true,
+              username: true,
+              email: true,
+              akunId: true,
+              akun: { select: { status: true } },
+            },
+          },
+        },
+      });
+
+      if (!row || row.expiresAt <= new Date()) {
+        if (row) await tx.passwordResetToken.delete({ where: { tokenHash } });
+        return { ok: false, error: new HttpError(400, INVALID_TOKEN_MESSAGE) };
+      }
+
+      if (row.user.akunId !== null && row.user.akun?.status && row.user.akun.status !== "aktif") {
+        await tx.passwordResetToken.delete({ where: { tokenHash } });
+        return { ok: false, error: new HttpError(403, "Akun Anda tidak aktif. Hubungi admin paguyuban.") };
+      }
+
+      const passwordError = validatePassword(input.passwordBaru, {
+        username: row.user.username,
+        email: row.user.email,
+      });
+      if (passwordError) {
+        throw new HttpError(422, passwordError, { details: [{ field: "passwordBaru", message: passwordError }] });
+      }
+
+      const passwordHash = await hashPassword(input.passwordBaru);
+      await userRepository.updatePassword(tx, row.user.id, passwordHash);
+      await tx.passwordResetToken.deleteMany({ where: { userId: row.user.id } });
+      await tx.session.deleteMany({ where: { userId: row.user.id } });
+      await auditRepository.insert(tx, {
+        userId: row.user.id,
+        aksi: "auth:reset-password",
+        target: row.user.nama,
+        detail: "Kata sandi diatur ulang melalui tautan email",
+      });
+
+      return { ok: true };
+    });
+
+    if (!outcome.ok) throw outcome.error;
+    return { reset: true };
   },
 };

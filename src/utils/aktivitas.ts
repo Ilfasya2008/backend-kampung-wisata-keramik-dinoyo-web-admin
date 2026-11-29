@@ -39,6 +39,8 @@ const LABEL: Record<string, { judul: string; jenis: JenisAktivitas }> = {
   "auth:login": { judul: "Login ke panel", jenis: "akun" },
   "auth:logout": { judul: "Keluar dari panel", jenis: "akun" },
   "auth:password": { judul: "Kata sandi diganti", jenis: "akun" },
+  "auth:reset-request": { judul: "Permintaan reset kata sandi", jenis: "akun" },
+  "auth:reset-password": { judul: "Kata sandi diatur ulang via email", jenis: "akun" },
   "whatsapp:klik": { judul: "Klik kontak WhatsApp wisatawan", jenis: "toko" },
 };
 

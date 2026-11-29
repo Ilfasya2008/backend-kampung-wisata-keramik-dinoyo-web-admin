@@ -55,6 +55,30 @@ export const userRepository = {
     return { ...rest, akunStatus, hasPendingKtpCorrection };
   },
 
+  async findByEmailForReset(email: string): Promise<{
+    id: number;
+    nama: string;
+    email: string;
+    username: string;
+    akunId: number | null;
+    akunStatus: StatusAkun | null;
+  } | undefined> {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        nama: true,
+        email: true,
+        username: true,
+        akunId: true,
+        akun: { select: { status: true } },
+      },
+    });
+    if (!user) return undefined;
+    const { akun, ...rest } = user;
+    return { ...rest, akunStatus: akun?.status ?? null };
+  },
+
   /**
    * Field pendaftaran yang sudah dipakai. Email dicek di `users` dan `akun` karena
    * keduanya UNIQUE; NIK hanya ada di `akun`.

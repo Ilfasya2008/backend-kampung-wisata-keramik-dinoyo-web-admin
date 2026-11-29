@@ -38,6 +38,7 @@ export const env = {
   port: Number(process.env.PORT ?? 4000),
   // Bisa lebih dari satu origin, pisahkan dengan koma. Di production WAJIB diisi eksplisit.
   clientOrigins,
+  appUrl: process.env.APP_URL?.trim().replace(/\/$/, "") || clientOrigins[0] || "http://localhost:3000",
   publicAssetUrl,
   isProduction,
   isTest: process.env.NODE_ENV === "test",
@@ -61,6 +62,11 @@ export const env = {
   gemini: {
     apiKey: process.env.GEMINI_API_KEY?.trim() || undefined,
     model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
+  },
+  resend: {
+    apiKey: process.env.RESEND_API_KEY?.trim() || undefined,
+    from: process.env.MAIL_FROM?.trim() || "Kampung Wisata Keramik Dinoyo <onboarding@resend.dev>",
+    resetTemplateId: process.env.RESEND_RESET_TEMPLATE_ID?.trim() || undefined,
   },
   db: {
     host: process.env.DB_HOST?.trim() || "localhost",

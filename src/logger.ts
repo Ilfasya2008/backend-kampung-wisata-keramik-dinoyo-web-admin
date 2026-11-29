@@ -15,6 +15,8 @@ export const REDACT_PATHS = [
   "req.headers.cookie",
   "res.headers[\"set-cookie\"]",
   "*.password",
+  "*.passwordBaru",
+  "*.passwordLama",
   "*.passwordHash",
   "*.token",
   "*.tokenHash",

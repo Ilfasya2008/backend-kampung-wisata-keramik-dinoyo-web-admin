@@ -75,6 +75,19 @@ async function hubungkanToko(tx: Prisma.TransactionClient, admin: AdminUser, aku
   return hasil;
 }
 
+export const AKUN_AUDIT_ACTIONS = [
+  "akun:daftar",
+  "akun:status",
+  "auth:login",
+  "auth:logout",
+  "auth:password",
+  "auth:reset-password",
+  "pengajuan:verifikasi",
+  "pengajuan:tolak",
+  "pengajuan:koreksi",
+  "pengajuan:ktp-diganti",
+] as const;
+
 export const akunService = {
   findFotoKtp(id: number): Promise<string | null> {
     return akunRepository.findFotoKtp(prisma, id);
@@ -90,17 +103,7 @@ export const akunService = {
 
   async riwayat() {
     const rows = await auditRepository.recentAll(prisma, {
-      aksiIn: [
-        "akun:daftar",
-        "akun:status",
-        "auth:login",
-        "auth:logout",
-        "auth:password",
-        "pengajuan:verifikasi",
-        "pengajuan:tolak",
-        "pengajuan:koreksi",
-        "pengajuan:ktp-diganti",
-      ],
+      aksiIn: AKUN_AUDIT_ACTIONS,
       limit: 10,
     });
     return rows.map(toAktivitas);
